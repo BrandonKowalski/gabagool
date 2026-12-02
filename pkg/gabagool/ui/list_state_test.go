@@ -388,3 +388,73 @@ func TestEmptyListMovesAreNoOps(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestPageLeftAtTopOfFirstPageIsNoJump(t *testing.T) {
+	s := NewListState(items(30), 0, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-1)
+	s.MoveSelection(1)
+	if s.LastJump() != JumpFar {
+		t.Fatalf("wrap back %v", s.LastJump())
+	}
+	s.MoveSelection(-9)
+	if s.Selected != 0 || s.VisibleStart != 0 || s.LastJump() != JumpNone {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+}
+
+func TestScrollToWithoutMoveClearsJump(t *testing.T) {
+	s := NewListState(items(30), 0, 5, false)
+	s.SetPageSize(9)
+	s.ScrollTo(2)
+	if s.LastJump() != JumpFar {
+		t.Fatalf("%v", s.LastJump())
+	}
+	s.ScrollTo(4)
+	if s.VisibleStart != 2 || s.LastJump() != JumpNone {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+}
+
+func TestMoveItemSetsJump(t *testing.T) {
+	s := NewListState(items(30), 29, 21, false)
+	s.SetPageSize(9)
+	s.MoveSelection(1)
+	if s.LastJump() != JumpFar {
+		t.Fatalf("%v", s.LastJump())
+	}
+	s.MoveItem(1)
+	if s.Selected != 1 || s.LastJump() != JumpStep {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+	s.MoveItem(-1)
+	s.MoveItem(-1)
+	if s.Selected != 0 || s.LastJump() != JumpNone {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+	s.MoveItem(9)
+	if s.Selected != 9 || s.LastJump() != JumpFar {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+}
+
+func TestSingleItemWrapIsNoJump(t *testing.T) {
+	s := NewListState(items(1), 0, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(1)
+	if s.LastJump() != JumpNone {
+		t.Fatalf("%v", s.LastJump())
+	}
+}
+
+func TestUnchangedPageSizeLeavesStateAlone(t *testing.T) {
+	s := NewListState(items(30), 0, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-1)
+	seq := s.jumpSeq
+	s.Selected = 3
+	s.SetPageSize(9)
+	if s.VisibleStart != 21 || s.LastJump() != JumpFar || s.jumpSeq != seq {
+		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+}

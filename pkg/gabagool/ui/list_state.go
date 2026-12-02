@@ -21,6 +21,7 @@ type ListState struct {
 	OnReorder    func(from, to int)
 
 	lastJump JumpKind
+	jumpSeq  uint64
 }
 
 func NewListState(items []MenuItem, selected, visibleStart int, multiSelect bool) *ListState {
@@ -46,17 +47,31 @@ func (s *ListState) LastJump() JumpKind {
 	return s.lastJump
 }
 
+func (s *ListState) record(jump JumpKind) {
+	s.lastJump = jump
+	s.jumpSeq++
+}
+
 func (s *ListState) SetPageSize(n int) {
+	if n == s.PageSize {
+		return
+	}
+	before := s.VisibleStart
 	s.PageSize = n
 	if s.Selected >= s.VisibleStart+s.PageSize {
 		s.scrollTo(s.Selected)
+	}
+	if s.VisibleStart != before {
+		s.record(JumpFar)
 	}
 }
 
 func (s *ListState) MoveSelection(delta int) {
 	if len(s.Items) == 0 {
+		s.record(JumpNone)
 		return
 	}
+	beforeSel, beforeStart := s.Selected, s.VisibleStart
 	newIndex := s.Selected + delta
 	jump := JumpStep
 
@@ -103,10 +118,26 @@ func (s *ListState) MoveSelection(delta int) {
 	s.Selected = newIndex
 	s.scrollTo(newIndex)
 	s.UpdateSelectionState()
-	s.lastJump = jump
+	if s.Selected == beforeSel && s.VisibleStart == beforeStart {
+		jump = JumpNone
+	}
+	s.record(jump)
 }
 
 func (s *ListState) MoveItem(delta int) {
+	before := s.Selected
+	s.moveItem(delta)
+	switch moved := s.Selected - before; {
+	case moved == 0:
+		s.record(JumpNone)
+	case moved == 1 || moved == -1:
+		s.record(JumpStep)
+	default:
+		s.record(JumpFar)
+	}
+}
+
+func (s *ListState) moveItem(delta int) {
 	if len(s.Items) == 0 {
 		return
 	}
@@ -249,7 +280,9 @@ func (s *ListState) ScrollTo(i int) {
 	before := s.VisibleStart
 	s.scrollTo(i)
 	if s.VisibleStart != before {
-		s.lastJump = JumpFar
+		s.record(JumpFar)
+	} else {
+		s.record(JumpNone)
 	}
 }
 
@@ -268,11 +301,15 @@ func (s *ListState) Clamp() {
 	if len(s.Items) == 0 {
 		return
 	}
+	beforeSel, beforeStart := s.Selected, s.VisibleStart
 	if s.Selected >= len(s.Items) {
 		s.Selected = max(0, len(s.Items)-1)
 	}
 	if s.VisibleStart >= len(s.Items) {
 		s.VisibleStart = max(0, len(s.Items)-1)
+	}
+	if s.Selected != beforeSel || s.VisibleStart != beforeStart {
+		s.record(JumpFar)
 	}
 }
 

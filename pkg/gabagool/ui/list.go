@@ -1,0 +1,306 @@
+package ui
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/veandco/go-sdl2/sdl"
+	"github.com/veandco/go-sdl2/ttf"
+)
+
+const listFitCacheLimit = 256
+
+type List struct {
+	State           *ListState
+	Font            *ttf.Font
+	ItemSpacing     float32
+	InputDelay      time.Duration
+	EmptyMessage    string
+	EmptyColor      sdl.Color
+	MarqueeSpeed    float32
+	MarqueePause    time.Duration
+	MaxPillFraction float32
+
+	onSelect  func(i int, item *MenuItem)
+	now       func() time.Time
+	lastInput time.Time
+
+	rect      sdl.FRect
+	laidOut   bool
+	snapNext  bool
+	seenJump  uint64
+	offset    float32
+	pillY     float32
+	pillW     float32
+	marquee   Marquee
+	marqueeOn int
+	marqueeT  string
+	marqueeW  float32
+
+	fit     map[string]string
+	fitW    float32
+	fitFont *ttf.Font
+}
+
+func NewList(state *ListState, font *ttf.Font) *List {
+	t := T()
+	return &List{
+		State:           state,
+		Font:            font,
+		InputDelay:      constants.DefaultInputDelay,
+		EmptyColor:      sdl.Color{R: 255, G: 255, B: 255, A: 255},
+		MarqueeSpeed:    t.MarqueeSpeed,
+		MarqueePause:    t.MarqueePause,
+		MaxPillFraction: 1,
+		now:             time.Now,
+		marqueeOn:       -1,
+	}
+}
+
+func (l *List) OnSelect(fn func(i int, item *MenuItem)) {
+	l.onSelect = fn
+}
+
+func (l *List) RowPitch() float32 {
+	return T().RowHeight + l.ItemSpacing
+}
+
+func (l *List) PillRect() sdl.FRect {
+	if len(l.State.Items) == 0 {
+		return sdl.FRect{}
+	}
+	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + l.pillY, W: l.pillW, H: T().RowHeight}
+}
+
+func (l *List) ScrollOffset() float32 {
+	return l.offset
+}
+
+func (l *List) maxPillW() float32 {
+	return l.rect.W * l.MaxPillFraction
+}
+
+func (l *List) maxTextW() float32 {
+	t := T()
+	return max(0, l.maxPillW()-t.TextPaddingX-t.PillPaddingX)
+}
+
+func (l *List) Measure(c Constraints) Size {
+	w := c.MaxW
+	if w == Unbounded {
+		w = 0
+	}
+	h := float32(len(l.State.Items)) * l.RowPitch()
+	if c.MaxH != Unbounded {
+		h = min(h, c.MaxH)
+	}
+	return Size{W: w, H: h}
+}
+
+func (l *List) Layout(r sdl.FRect) {
+	pages := int(math.Floor(float64(r.H / l.RowPitch())))
+	if pages < 1 {
+		pages = 1
+	}
+	l.State.SetPageSize(pages)
+	if !l.laidOut || r != l.rect {
+		l.snapNext = true
+	}
+	l.laidOut = true
+	l.rect = r
+}
+
+func (l *List) HandleInput(ev Event) bool {
+	if !ev.Pressed {
+		return false
+	}
+	page := max(l.State.PageSize, 1)
+	var delta int
+	switch ev.Button {
+	case constants.VirtualButtonUp:
+		delta = -1
+	case constants.VirtualButtonDown:
+		delta = 1
+	case constants.VirtualButtonLeft:
+		delta = -page
+	case constants.VirtualButtonRight:
+		delta = page
+	default:
+		return false
+	}
+	if len(l.State.Items) == 0 {
+		return true
+	}
+	if !ev.Repeat {
+		now := l.now()
+		if !l.lastInput.IsZero() && now.Sub(l.lastInput) < l.InputDelay {
+			return true
+		}
+		l.lastInput = now
+	}
+	before := l.State.Selected
+	if l.State.Reorder {
+		l.State.MoveItem(delta)
+	} else {
+		l.State.MoveSelection(delta)
+	}
+	if l.State.Selected != before && l.onSelect != nil {
+		l.onSelect(l.State.Selected, &l.State.Items[l.State.Selected])
+	}
+	return true
+}
+
+func (l *List) Update(dt time.Duration) {
+	s := l.State
+	if len(s.Items) == 0 {
+		l.snapNext = false
+		l.seenJump = s.jumpSeq
+		l.offset, l.pillY, l.pillW = 0, 0, 0
+		l.marqueeOn = -1
+		return
+	}
+	s.Clamp()
+	t := T()
+	pitch := l.RowPitch()
+	row := s.Selected - s.VisibleStart
+	targetOffset := float32(s.VisibleStart) * pitch
+	targetY := float32(row) * pitch
+	text := s.RowText(s.Selected)
+	textW, _ := sizeText(l.Font, text)
+	targetW := min(l.maxPillW(), textW+2*t.PillPaddingX)
+
+	snap := l.snapNext || row < 0 || row >= s.PageSize
+	if s.jumpSeq != l.seenJump {
+		l.seenJump = s.jumpSeq
+		if s.LastJump() == JumpFar {
+			snap = true
+		}
+	}
+	l.snapNext = false
+
+	if snap {
+		l.offset, l.pillY, l.pillW = targetOffset, targetY, targetW
+	} else {
+		l.offset = Follow(l.offset, targetOffset, t.FollowHalfLife, dt)
+		l.pillY = Follow(l.pillY, targetY, t.FollowHalfLife, dt)
+		l.pillW = Follow(l.pillW, targetW, t.FollowHalfLife, dt)
+	}
+
+	boxW := l.maxTextW()
+	if s.Selected != l.marqueeOn || text != l.marqueeT || boxW != l.marqueeW {
+		l.marqueeOn = s.Selected
+		l.marqueeT = text
+		l.marqueeW = boxW
+		l.marquee.Reset(textW, boxW)
+	}
+	l.marquee.Update(dt, l.MarqueeSpeed, l.MarqueePause)
+}
+
+func (l *List) fitText(text string, w float32) string {
+	if l.fit == nil || l.fitW != w || l.fitFont != l.Font || len(l.fit) > listFitCacheLimit {
+		l.fit = make(map[string]string)
+		l.fitW = w
+		l.fitFont = l.Font
+	}
+	if s, ok := l.fit[text]; ok {
+		return s
+	}
+	s := internal.Ellipsize(text, int32(w), func(s string) int32 {
+		tw, _ := sizeText(l.Font, s)
+		return int32(tw)
+	})
+	l.fit[text] = s
+	return s
+}
+
+func (l *List) Draw(d *Drawer) {
+	if l.Font == nil || l.rect.W <= 0 || l.rect.H <= 0 {
+		return
+	}
+	d.PushClip(l.rect)
+	if len(l.State.Items) == 0 {
+		l.drawEmpty(d)
+	} else {
+		l.drawRows(d)
+	}
+	d.PopClip()
+}
+
+func (l *List) drawRows(d *Drawer) {
+	s := l.State
+	t := T()
+	theme := internal.GetTheme()
+	renderer := internal.RendererOf(d)
+	pitch := l.RowPitch()
+
+	if atlas := internal.Shapes(); atlas != nil && l.pillW > 0 {
+		atlas.DrawRoundedRect(d, l.PillRect(), t.PillRadius, theme.HighlightColor)
+	}
+
+	textX := l.rect.X + t.TextPaddingX
+	textW := l.maxTextW()
+	bottom := l.rect.Y + l.rect.H
+	for i := max(0, int(math.Floor(float64(l.offset/pitch)))); i < len(s.Items); i++ {
+		y := l.rect.Y + float32(i)*pitch - l.offset
+		if y >= bottom {
+			break
+		}
+		text := s.RowText(i)
+		if i == s.Selected {
+			l.drawFocused(d, renderer, text, theme.HighlightedTextColor, textX, y, textW)
+			continue
+		}
+		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, textW), theme.TextColor)
+		if tex == nil {
+			continue
+		}
+		d.Copy(tex, nil, sdl.FRect{X: textX, Y: y + (t.RowHeight-float32(h))/2, W: float32(w), H: float32(h)})
+	}
+}
+
+func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, y, boxW float32) {
+	rowH := T().RowHeight
+	if !l.marquee.Active() {
+		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, boxW), color)
+		if tex != nil {
+			d.Copy(tex, nil, sdl.FRect{X: x, Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
+		}
+		return
+	}
+	tex, w, h := internal.RenderTextCached(renderer, l.Font, text, color)
+	if tex == nil {
+		return
+	}
+	d.PushClip(sdl.FRect{X: x, Y: y, W: boxW, H: rowH})
+	d.Copy(tex, nil, sdl.FRect{X: x - l.marquee.Offset(), Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
+	d.PopClip()
+}
+
+func (l *List) drawEmpty(d *Drawer) {
+	if l.EmptyMessage == "" {
+		return
+	}
+	renderer := internal.RendererOf(d)
+	normalized := strings.ReplaceAll(strings.ReplaceAll(l.EmptyMessage, "\r\n", "\n"), "\r", "\n")
+	lines := strings.Split(normalized, "\n")
+	lineH := float32(l.Font.Height())
+	top := l.rect.Y + (l.rect.H-float32(len(lines))*lineH)/2
+	for i, line := range lines {
+		if line == "" {
+			continue
+		}
+		tex, w, h := internal.RenderTextCached(renderer, l.Font, line, l.EmptyColor)
+		if tex == nil {
+			continue
+		}
+		d.Copy(tex, nil, sdl.FRect{
+			X: l.rect.X + (l.rect.W-float32(w))/2,
+			Y: top + float32(i)*lineH + (lineH-float32(h))/2,
+			W: float32(w),
+			H: float32(h),
+		})
+	}
+}
