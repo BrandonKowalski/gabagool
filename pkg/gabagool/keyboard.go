@@ -29,15 +29,15 @@ const maxURLShortcuts = 10
 
 var defaultURLShortcuts = []URLShortcut{
 	{Value: "https://", SymbolValue: "http://"},
-	{Value: "www.", SymbolValue: "ftp://"},
-	{Value: ".com", SymbolValue: ".co"},
-	{Value: ".org", SymbolValue: ".tv"},
-	{Value: ".net", SymbolValue: ".me"},
-	{Value: ".io", SymbolValue: ".gg"},
-	{Value: ".dev", SymbolValue: ".uk"},
-	{Value: ".app", SymbolValue: ".de"},
-	{Value: ".edu", SymbolValue: ".ca"},
-	{Value: ".gov", SymbolValue: ".au"},
+	{Value: "www.", SymbolValue: "192.168."},
+	{Value: ".com", SymbolValue: "10.0."},
+	{Value: ".net", SymbolValue: ":8080"},
+	{Value: ".org", SymbolValue: ":8443"},
+	{Value: ".io", SymbolValue: ".app"},
+	{Value: ".dev", SymbolValue: ".me"},
+	{Value: ".local", SymbolValue: ".home"},
+	{Value: ".lan", SymbolValue: ":3000"},
+	{Value: ".ts.net", SymbolValue: ".co"},
 }
 
 // KeyboardResult represents the result of the Keyboard component.

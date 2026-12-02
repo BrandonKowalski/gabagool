@@ -420,7 +420,7 @@ func TestKeyboardNoBlankShortcuts(t *testing.T) {
 		}
 	}
 	d := NewKeyboard(KeyboardLayoutURL, nil)
-	if len(d.rows[0]) != 5 || d.rows[0][0].lower != "www." || d.rows[0][4].symbol != ".gg" {
+	if len(d.rows[0]) != 5 || d.rows[0][0].lower != "https://" || d.rows[0][4].symbol != ":8080" {
 		t.Errorf("default url shortcuts %q", keyLabel(d.rows[0][0]))
 	}
 }

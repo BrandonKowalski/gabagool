@@ -152,7 +152,7 @@ func TestKeyboardScreenButtons(t *testing.T) {
 		h := newKbScreen(t, "", KeyboardLayoutURL, nil)
 		h.press(kbX)
 		h.wantText("")
-		if got := h.typed(); got != ".co" {
+		if got := h.typed(); got != "http://" {
 			t.Fatalf("typed %q", got)
 		}
 	})
@@ -486,11 +486,11 @@ func symbolValues(shortcuts []URLShortcut) []string {
 func TestKeyboardPresetsKeepShortcuts(t *testing.T) {
 	useTestUI(t)
 	today := []URLShortcut{
-		{Value: "www.", SymbolValue: ".co"},
-		{Value: ".com", SymbolValue: ".tv"},
-		{Value: ".org", SymbolValue: ".me"},
-		{Value: ".net", SymbolValue: ".uk"},
-		{Value: ".io", SymbolValue: ".gg"},
+		{Value: "https://", SymbolValue: "http://"},
+		{Value: ".com", SymbolValue: "192.168."},
+		{Value: ".local", SymbolValue: ".home"},
+		{Value: ".lan", SymbolValue: "10.0."},
+		{Value: ".ts.net", SymbolValue: ":8080"},
 	}
 	t.Run("Keyboard URL", func(t *testing.T) {
 		h := newKbHarness(t, keyboardScreen("", "", KeyboardLayoutURL))

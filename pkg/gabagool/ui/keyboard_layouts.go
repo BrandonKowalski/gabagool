@@ -53,11 +53,11 @@ const (
 )
 
 var defaultKeyboardURLShortcuts = []URLShortcut{
-	{Value: "www.", SymbolValue: ".co"},
-	{Value: ".com", SymbolValue: ".tv"},
-	{Value: ".org", SymbolValue: ".me"},
-	{Value: ".net", SymbolValue: ".uk"},
-	{Value: ".io", SymbolValue: ".gg"},
+	{Value: "https://", SymbolValue: "http://"},
+	{Value: ".com", SymbolValue: "192.168."},
+	{Value: ".local", SymbolValue: ".home"},
+	{Value: ".lan", SymbolValue: "10.0."},
+	{Value: ".ts.net", SymbolValue: ":8080"},
 }
 
 func charRow(lower, upper, symbol string) []*key {
