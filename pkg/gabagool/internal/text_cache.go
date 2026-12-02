@@ -72,3 +72,5 @@ func RenderTextCached(renderer *sdl.Renderer, font *ttf.Font, text string, color
 // ResetTextCache destroys every cached texture. Call it when the renderer is
 // torn down, since the textures belong to it.
 func ResetTextCache() { textCache.Destroy() }
+
+func TextCacheLen() int { return len(textCache.textures) }
