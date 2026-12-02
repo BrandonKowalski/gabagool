@@ -165,3 +165,21 @@ func TestSelectionCarouselDoesNotMove(t *testing.T) {
 		t.Fatalf("description did not wrap: %q", lines)
 	}
 }
+
+func TestSelectionCarouselFitsWidth(t *testing.T) {
+	useRunWindow(t)
+	opts := []SelectionOption{
+		{DisplayName: "North America and the Caribbean"},
+		{DisplayName: "Europe"},
+		{DisplayName: "Japan"},
+	}
+	s := NewSelectionScreen("Region", opts, nil, SelectionMessageSettings{})
+	s.Root().Layout(sdl.FRect{W: 640, H: 480})
+	m := s.carousel.metrics(s.carousel.rect.W)
+	if s.carousel.rect.W > 640 || m.total() > s.carousel.rect.W {
+		t.Fatalf("carousel %v wide with content %v, overflows", s.carousel.rect.W, m.total())
+	}
+	if m.slot != float32(int32(m.slot)) || m.slot <= 0 {
+		t.Fatalf("slot %v not a positive whole pixel", m.slot)
+	}
+}

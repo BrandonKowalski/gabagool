@@ -225,7 +225,7 @@ type carouselMetrics struct {
 	count                  int
 }
 
-func (c *selectionCarousel) metrics() carouselMetrics {
+func (c *selectionCarousel) metrics(maxW float32) carouselMetrics {
 	m := carouselMetrics{
 		left:  c.textWidth("<  "),
 		right: c.textWidth("  >"),
@@ -234,6 +234,10 @@ func (c *selectionCarousel) metrics() carouselMetrics {
 	}
 	for _, o := range c.options {
 		m.slot = max(m.slot, c.textWidth(o.DisplayName))
+	}
+	if m.count > 0 && m.total() > maxW {
+		fixed := m.left + m.right + float32(m.count-1)*m.sep
+		m.slot = max(float32(math.Floor(float64((maxW-fixed)/float32(m.count)))), 0)
 	}
 	return m
 }
@@ -249,7 +253,7 @@ func (c *selectionCarousel) Measure(ct ui.Constraints) ui.Size {
 	if c.font == nil || len(c.options) == 0 {
 		return ui.Size{}
 	}
-	return ui.Size{W: round32(c.metrics().total()), H: float32(c.font.Height())}
+	return ui.Size{W: round32(c.metrics(ct.MaxW).total()), H: float32(c.font.Height())}
 }
 
 func (c *selectionCarousel) Layout(r sdl.FRect) { c.rect = roundRect(r) }
@@ -261,7 +265,7 @@ func (c *selectionCarousel) Draw(d *ui.Drawer) {
 		return
 	}
 	renderer := internal.RendererOf(d)
-	m := c.metrics()
+	m := c.metrics(c.rect.W)
 	x := c.rect.X + round32((c.rect.W-m.total())/2)
 	y := c.rect.Y
 	draw := func(text string, px float32, color sdl.Color) {
@@ -279,7 +283,7 @@ func (c *selectionCarousel) Draw(d *ui.Drawer) {
 		if idx == c.selected {
 			color = internal.GetTheme().TextColor
 		}
-		name := c.options[idx].DisplayName
+		name := internal.Ellipsize(c.options[idx].DisplayName, int32(m.slot), func(t string) int32 { return int32(c.textWidth(t)) })
 		draw(name, x+(m.slot-c.textWidth(name))/2, color)
 		x += m.slot
 		if j < m.count-1 {
