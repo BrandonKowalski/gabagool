@@ -135,7 +135,8 @@ type downloadManager struct {
 
 	labels downloadLabels
 
-	workers sync.WaitGroup
+	workers    sync.WaitGroup
+	cancelling bool
 }
 
 func newDownloadManager(downloads []Download, headers map[string]string) *downloadManager {
@@ -359,8 +360,17 @@ func (dm *downloadManager) updateJobStatus() {
 }
 
 func (dm *downloadManager) cancelAllDownloads() {
+	if dm.cancelling {
+		return
+	}
+	dm.cancelling = true
+	var fetching []*downloadJob
 	for _, job := range dm.activeJobs {
 		close(job.cancelChan)
+		if job.download.Fetch != nil {
+			fetching = append(fetching, job)
+			continue
+		}
 		job.finish(ErrDownloadCancelled)
 		if complete, _, err := job.outcome(); complete {
 			dm.completedDownloads = append(dm.completedDownloads, job.download)
@@ -376,9 +386,9 @@ func (dm *downloadManager) cancelAllDownloads() {
 		dm.errors = append(dm.errors, ErrDownloadCancelled)
 	}
 
-	dm.activeJobs = []*downloadJob{}
+	dm.activeJobs = fetching
 	dm.downloadQueue = []*downloadJob{}
-	dm.isAllComplete = true
+	dm.isAllComplete = len(fetching) == 0
 }
 
 type jobView struct {
@@ -456,7 +466,7 @@ func (dm *downloadManager) runFetch(job *downloadJob) {
 	}()
 	job.start()
 	err := job.download.Fetch(ctx, job.record)
-	if ctx.Err() != nil {
+	if err != nil && ctx.Err() != nil {
 		err = ErrDownloadCancelled
 	}
 	job.finish(err)

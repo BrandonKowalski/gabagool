@@ -76,6 +76,7 @@ func TestCancelCancelsFetchContextAndWaitsForReturn(t *testing.T) {
 	<-started
 	dm.cancelAllDownloads()
 	dm.wait()
+	dm.updateJobStatus()
 	if !returned.Load() {
 		t.Fatal("wait returned before Fetch did")
 	}
@@ -128,7 +129,46 @@ func TestCancelKeepsARowThatAlreadyFinished(t *testing.T) {
 	dm.startNextDownloads()
 	dm.wait()
 	dm.cancelAllDownloads()
+	dm.updateJobStatus()
 	if len(dm.completedDownloads) != 1 || len(dm.failedDownloads) != 0 {
 		t.Fatalf("completed %d failed %d", len(dm.completedDownloads), len(dm.failedDownloads))
+	}
+}
+
+func TestCancelLetsAFetchThatFinishesComplete(t *testing.T) {
+	started := make(chan struct{})
+	dm := fetchManager(Download{DisplayName: "Placed", Fetch: func(ctx context.Context, report func(done, total int64)) error {
+		close(started)
+		<-ctx.Done()
+		return nil
+	}})
+	dm.startNextDownloads()
+	<-started
+	dm.cancelAllDownloads()
+	if dm.isAllComplete {
+		t.Fatal("complete before the fetch returned")
+	}
+	dm.wait()
+	dm.updateJobStatus()
+	if len(dm.completedDownloads) != 1 || len(dm.failedDownloads) != 0 {
+		t.Fatalf("completed %d failed %d", len(dm.completedDownloads), len(dm.failedDownloads))
+	}
+}
+
+func TestCancelTwiceWhileFetchesStop(t *testing.T) {
+	started := make(chan struct{})
+	dm := fetchManager(Download{Fetch: func(ctx context.Context, report func(done, total int64)) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	dm.startNextDownloads()
+	<-started
+	dm.cancelAllDownloads()
+	dm.cancelAllDownloads()
+	dm.wait()
+	dm.updateJobStatus()
+	if len(dm.failedDownloads) != 1 {
+		t.Fatalf("failed %d", len(dm.failedDownloads))
 	}
 }
