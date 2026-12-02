@@ -33,7 +33,7 @@ func TestSetTokensRoundTrips(t *testing.T) {
 }
 
 func sizeTokens(t Tokens) []float32 {
-	return []float32{t.ScreenMargin, t.SpaceXS, t.SpaceS, t.SpaceM, t.SpaceL, t.SpaceXL, t.RowHeight, t.PillPaddingX, t.TextPaddingX, t.FooterGap, t.FooterHeight, t.PillRadius}
+	return []float32{t.ScreenMargin, t.SpaceXS, t.SpaceS, t.SpaceM, t.SpaceL, t.SpaceXL, t.RowHeight, t.PillPaddingX, t.TextPaddingX, t.FooterGap, t.FooterHeight, t.PillRadius, t.TitleSpacing, t.TextMaxWidth, t.BarMaxWidth}
 }
 
 func TestScaledTokensAreWholePixels(t *testing.T) {
@@ -66,6 +66,13 @@ func TestScaledTokensKeepNonZeroSizesAtLeastOnePixel(t *testing.T) {
 func TestScaledTokensAt640(t *testing.T) {
 	s := DefaultTokens().Scaled(0.625)
 	if s.ScreenMargin != 13 || s.SpaceXS != 3 || s.SpaceS != 5 || s.SpaceM != 8 || s.PillRadius != 19 || s.RowHeight != 38 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestScaledLayoutLimitsAt640(t *testing.T) {
+	s := DefaultTokens().Scaled(0.625)
+	if s.TitleSpacing != 3 || s.TextMaxWidth != 500 || s.BarMaxWidth != 563 {
 		t.Fatalf("%+v", s)
 	}
 }

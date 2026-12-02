@@ -1,6 +1,7 @@
 package gabagool
 
 import (
+	"math"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -47,15 +48,15 @@ func newHelpOverlay(title string, lines []string, exitText string) *helpOverlay 
 		ExitText:        exitText,
 		ScrollOffset:    0,
 		MaxScrollOffset: 0,
-		Padding:         20,
-		LineHeight:      50,
+		Padding:         helpPx(20),
+		LineHeight:      helpPx(50),
 		Width:           width,
 		Height:          height,
 		BackgroundColor: sdl.Color{R: 0, G: 0, B: 0, A: 255},
 		TextColor:       sdl.Color{R: 255, G: 255, B: 255, A: 255},
 		ScrollbarColor:  sdl.Color{R: 150, G: 150, B: 150, A: 180},
-		ScrollbarWidth:  8,
-		ExitTextPadding: 10,
+		ScrollbarWidth:  helpPx(8),
+		ExitTextPadding: helpPx(10),
 	}
 }
 
@@ -92,7 +93,7 @@ func (h *helpOverlay) render(renderer *sdl.Renderer, font *ttf.Font) {
 
 	contentWidth := h.Width - h.Padding*2
 	if h.MaxScrollOffset > 0 {
-		contentWidth -= h.ScrollbarWidth + 10
+		contentWidth -= h.ScrollbarWidth + helpPx(10)
 	}
 
 	y := contentY - h.ScrollOffset
@@ -131,10 +132,10 @@ func (h *helpOverlay) render(renderer *sdl.Renderer, font *ttf.Font) {
 		// Clear scrollbar area to prevent anti-aliasing artifacts from alpha blending
 		renderer.SetDrawColor(h.BackgroundColor.R, h.BackgroundColor.G, h.BackgroundColor.B, 255)
 		renderer.FillRect(&sdl.Rect{
-			X: scrollbarX - 2,
-			Y: scrollbarY - 2,
-			W: h.ScrollbarWidth + 4,
-			H: scrollbarHeight + 4,
+			X: scrollbarX - helpPx(2),
+			Y: scrollbarY - helpPx(2),
+			W: h.ScrollbarWidth + 2*helpPx(2),
+			H: scrollbarHeight + 2*helpPx(2),
 		})
 
 		scrollbarBgColor := sdl.Color{R: 50, G: 50, B: 50, A: 255}
@@ -147,8 +148,8 @@ func (h *helpOverlay) render(renderer *sdl.Renderer, font *ttf.Font) {
 		}
 
 		handleHeight := int32(float64(scrollbarHeight) * handleRatio)
-		if handleHeight < 30 {
-			handleHeight = 30
+		if minH := helpPx(30); handleHeight < minH {
+			handleHeight = minH
 		}
 
 		scrollRatio := 0.0
@@ -261,4 +262,11 @@ func (h *helpOverlay) Draw(d *ui.Drawer) {
 		return
 	}
 	h.render(internal.RendererOf(d), internal.Fonts.SmallFont)
+}
+
+func helpPx(v int32) int32 {
+	if internal.GetWindow() == nil {
+		return v
+	}
+	return max(int32(math.Round(float64(float32(v)*internal.GetScaleFactor()))), 1)
 }

@@ -48,7 +48,7 @@ func NewConfirmationScreen(message string, footerHelpItems []FooterHelpItem, opt
 	if window == nil {
 		return s
 	}
-	text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), 800)
+	text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), ui.T().TextMaxWidth)
 	if options.ImagePath != "" {
 		s.image = loadMessageImage(window, options.ImagePath)
 	}

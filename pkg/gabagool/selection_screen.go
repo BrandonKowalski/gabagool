@@ -61,7 +61,7 @@ func NewSelectionScreen(message string, options []SelectionOption, footerHelpIte
 		s.back = settings.BackButton
 	}
 	if window := internal.GetWindow(); window != nil {
-		text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), 800)
+		text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), ui.T().TextMaxWidth)
 	}
 	s.box = &selectionMessageBox{screen: s}
 	s.syncMessage()

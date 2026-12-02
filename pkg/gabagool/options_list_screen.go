@@ -118,15 +118,16 @@ func (s *OptionsListScreen) syncSelected() {
 func (s *OptionsListScreen) Root() ui.Component {
 	s.syncRows()
 	t := ui.T()
-	inset := ui.Insets{Top: 20, Right: 20, Bottom: 20, Left: 20}
+	m := t.ScreenMargin
+	inset := ui.Insets{Top: m, Right: m, Bottom: m, Left: m}
 	if s.picker >= 0 {
-		content := ui.Column(float32(constants.DefaultTitleSpacing),
+		content := ui.Column(t.TitleSpacing,
 			ui.Row(t.SpaceM, ui.Grow(spacer{}), s.StatusBar),
 			ui.Grow(s.colorPicker),
 		)
 		return ui.Layers(s.background, ui.Inset(inset, content))
 	}
-	content := ui.Column(float32(constants.DefaultTitleSpacing),
+	content := ui.Column(t.TitleSpacing,
 		ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
 		ui.Grow(&optionRowsSlot{screen: s}),
 	)

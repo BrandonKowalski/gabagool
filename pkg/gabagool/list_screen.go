@@ -98,8 +98,15 @@ func (s *ListScreen) Root() ui.Component {
 	s.Footer.Items = s.footerItems()
 	t := ui.T()
 	m := s.Options.Margins
+	if m == (internal.Padding{}) {
+		m = internal.UniformPadding(int32(t.ScreenMargin))
+	}
+	spacing := float32(s.Options.TitleSpacing)
+	if spacing == 0 {
+		spacing = t.TitleSpacing
+	}
 	content := ui.Column(t.FooterGap,
-		ui.Grow(ui.Column(float32(s.Options.TitleSpacing),
+		ui.Grow(ui.Column(spacing,
 			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
 			ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
 		)),

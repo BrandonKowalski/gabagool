@@ -18,6 +18,9 @@ type Tokens struct {
 	FooterGap      float32
 	FooterHeight   float32
 	PillRadius     float32
+	TitleSpacing   float32
+	TextMaxWidth   float32
+	BarMaxWidth    float32
 	MarqueeSpeed   float32
 	MarqueePause   time.Duration
 	FollowHalfLife time.Duration
@@ -37,6 +40,9 @@ func DefaultTokens() Tokens {
 		FooterGap:      8,
 		FooterHeight:   60,
 		PillRadius:     30,
+		TitleSpacing:   5,
+		TextMaxWidth:   800,
+		BarMaxWidth:    900,
 		MarqueeSpeed:   240,
 		MarqueePause:   1250 * time.Millisecond,
 		FollowHalfLife: 45 * time.Millisecond,
@@ -58,6 +64,7 @@ func (t Tokens) Scaled(f float32) Tokens {
 	for _, p := range []*float32{
 		&t.ScreenMargin, &t.SpaceXS, &t.SpaceS, &t.SpaceM, &t.SpaceL, &t.SpaceXL,
 		&t.RowHeight, &t.PillPaddingX, &t.TextPaddingX, &t.FooterGap, &t.FooterHeight, &t.PillRadius,
+		&t.TitleSpacing, &t.TextMaxWidth, &t.BarMaxWidth,
 	} {
 		*p = scaleSize(*p, f)
 	}

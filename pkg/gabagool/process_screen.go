@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	processLinger      = 350 * time.Millisecond
-	processBarMaxWidth = 900
+	processLinger = 350 * time.Millisecond
 )
 
 type processResult[T any] struct {
@@ -62,11 +61,11 @@ func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn f
 	if options.ShowThemeBackground {
 		s.background = &windowBackground{}
 	}
-	barW := float32(processBarMaxWidth)
+	barW := ui.T().BarMaxWidth
 	window := internal.GetWindow()
 	if window != nil {
 		s.Message.MaxWidth = float32(math.Floor(float64(0.75 * float32(window.GetWidth()))))
-		barW = min(s.Message.MaxWidth, processBarMaxWidth)
+		barW = min(s.Message.MaxWidth, barW)
 	}
 	if options.ShowProgressBar {
 		progress := options.Progress

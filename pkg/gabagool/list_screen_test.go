@@ -653,3 +653,32 @@ func TestMovingBetweenImageAndNoImageKeepsSlide(t *testing.T) {
 		t.Fatalf("pill at %v snapped from %v (pitch %v)", y, from, pitch)
 	}
 }
+
+type rectProbe struct{ rect sdl.FRect }
+
+func (p *rectProbe) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
+func (p *rectProbe) Layout(r sdl.FRect)               { p.rect = r }
+func (p *rectProbe) Update(time.Duration)             {}
+func (p *rectProbe) Draw(*ui.Drawer)                  {}
+
+func TestListScreenDefaultsToScaledMargins(t *testing.T) {
+	useTestUI(t)
+	prev := ui.T()
+	t.Cleanup(func() { ui.SetTokens(prev) })
+	ui.SetTokens(ui.DefaultTokens().Scaled(0.625))
+	rightEdge := func(opts ListOptions) float32 {
+		s := NewListScreen(opts)
+		p := &rectProbe{}
+		s.Side = p
+		s.Root().Layout(sdl.FRect{W: 640, H: 480})
+		return 640 - (p.rect.X + p.rect.W)
+	}
+	if got := rightEdge(DefaultListOptions("Title", []MenuItem{{Text: "a"}})); got != 13 {
+		t.Fatalf("right margin %v, want 13", got)
+	}
+	opts := DefaultListOptions("Title", []MenuItem{{Text: "a"}})
+	opts.Margins = internal.UniformPadding(30)
+	if got := rightEdge(opts); got != 30 {
+		t.Fatalf("explicit margin %v, want 30", got)
+	}
+}

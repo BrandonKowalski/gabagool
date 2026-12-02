@@ -65,7 +65,7 @@ func NewHexColorPicker(window *internal.Window) *ColorPicker {
 	}
 
 	p := &ColorPicker{
-		CellPadding:   4,
+		CellPadding:   int32(ui.T().SpaceXS),
 		GridRows:      5,
 		GridCols:      5,
 		SelectedIndex: 0,
