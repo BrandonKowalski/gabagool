@@ -291,7 +291,11 @@ func DrawRoundedRect(renderer *sdl.Renderer, rect *sdl.Rect, radius int32, color
 		return
 	}
 
-	// Clamp radius to half the smaller dimension
+	if atlas := Shapes(); atlas != nil {
+		atlas.DrawRoundedRect(atlas.drawer, sdl.FRect{X: float32(rect.X), Y: float32(rect.Y), W: float32(rect.W), H: float32(rect.H)}, float32(radius), color)
+		return
+	}
+
 	maxRadius := rect.W / 2
 	if rect.H/2 < maxRadius {
 		maxRadius = rect.H / 2
@@ -300,167 +304,16 @@ func DrawRoundedRect(renderer *sdl.Renderer, rect *sdl.Rect, radius int32, color
 		radius = maxRadius
 	}
 
-	if color.A == 255 {
-		drawRoundedRectPrimitives(renderer, rect, radius, color)
-		return
-	}
-
-	drawTranslucentShape(renderer, rect, color, func(localRect *sdl.Rect, opaqueColor sdl.Color) {
-		drawRoundedRectPrimitives(renderer, localRect, radius, opaqueColor)
-	})
+	gfx.RoundedBoxColor(renderer, rect.X, rect.Y, rect.X+rect.W-1, rect.Y+rect.H-1, radius, color)
 }
 
-func drawRoundedRectPrimitives(renderer *sdl.Renderer, rect *sdl.Rect, radius int32, color sdl.Color) {
-	x1 := rect.X
-	y1 := rect.Y
-	x2 := rect.X + rect.W - 1
-	y2 := rect.Y + rect.H - 1
-
-	// Draw filled rounded rectangle
-	gfx.RoundedBoxColor(renderer, x1, y1, x2, y2, radius, color)
-
-	// Add anti-aliased outline for smoother edges
-	gfx.RoundedRectangleColor(renderer, x1, y1, x2, y2, radius, color)
-}
-
-// DrawFilledCircle draws a filled circle with an anti-aliased edge.
 func DrawFilledCircle(renderer *sdl.Renderer, centerX, centerY, radius int32, color sdl.Color) {
-	// A circle of the given radius spans radius*2+1 pixels (inclusive of both
-	// the center row/column), not radius*2 - undersizing the bounding rect
-	// clips the AA edge on the right/bottom.
-	diameter := radius*2 + 1
-	rect := &sdl.Rect{X: centerX - radius, Y: centerY - radius, W: diameter, H: diameter}
-
-	if color.A == 255 {
-		drawFilledCirclePrimitives(renderer, centerX, centerY, radius, color)
+	if atlas := Shapes(); atlas != nil {
+		atlas.DrawCircle(atlas.drawer, float32(centerX)+0.5, float32(centerY)+0.5, float32(radius)+0.5, color)
 		return
 	}
-
-	// Derive the center from localRect so both paths are correct: on the
-	// scratch texture localRect is at the origin (center radius,radius), and on
-	// the fallback path (drawTranslucentShape draws straight to destRect when
-	// the scratch texture is unavailable) localRect is destRect and the circle
-	// lands back at centerX,centerY instead of the screen corner.
-	drawTranslucentShape(renderer, rect, color, func(localRect *sdl.Rect, opaqueColor sdl.Color) {
-		drawFilledCirclePrimitives(renderer, localRect.X+radius, localRect.Y+radius, radius, opaqueColor)
-	})
-}
-
-func drawFilledCirclePrimitives(renderer *sdl.Renderer, centerX, centerY, radius int32, color sdl.Color) {
 	gfx.FilledCircleColor(renderer, centerX, centerY, radius, color)
-
-	// Add anti-aliased outline(s) for smoother edges
 	gfx.AACircleColor(renderer, centerX, centerY, radius, color)
-	if radius > 2 {
-		gfx.AACircleColor(renderer, centerX, centerY, radius-1, color)
-	}
-}
-
-// drawTranslucentShape works around a class of SDL2_gfx artifacts where a
-// shape is rasterized as several overlapping filled/outline primitives (e.g.
-// a rounded box plus its outline, or a filled circle plus one or two AA
-// edges). SDL2_gfx's internal renderColor() helper forces
-// SDL_BLENDMODE_BLEND onto the renderer whenever alpha < 255 (only alpha ==
-// 255 gets BLENDMODE_NONE), so wherever those primitives overlap - a pill's
-// middle scanline, a circle's antialiased rim - the translucent color gets
-// composited twice and visibly brightens there, regardless of blend mode set
-// beforehand. Work around it by having `draw` render the shape fully opaque
-// (safe: opaque draws are idempotent under SDL2_gfx's own NONE-mode fast
-// path) onto a transparent scratch texture, then apply the real translucency
-// once via the texture's alpha modulation instead of the fill color.
-func drawTranslucentShape(renderer *sdl.Renderer, destRect *sdl.Rect, color sdl.Color, draw func(localRect *sdl.Rect, opaqueColor sdl.Color)) {
-	tex, err := getScratchTexture(renderer, destRect.W, destRect.H)
-	if err != nil {
-		draw(destRect, color)
-		return
-	}
-
-	prevTarget := renderer.GetRenderTarget()
-	var prevBlendMode sdl.BlendMode
-	renderer.GetDrawBlendMode(&prevBlendMode)
-
-	if err := renderer.SetRenderTarget(tex); err != nil {
-		// The target is left unchanged on failure, so it is safe to fall back
-		// to drawing straight to the real target rather than blitting garbage.
-		draw(destRect, color)
-		return
-	}
-	// Clear() honors the current draw blend mode; with BLENDMODE_BLEND left
-	// over from an earlier draw, clearing would blend against (not overwrite)
-	// whatever this cached texture held from its previous use and leak it
-	// through, so force NONE first. Clear to the shape's own chroma at alpha 0
-	// rather than transparent black: the AA rim pixels are rasterized with
-	// coverage-weighted alpha and so still pass through BLENDMODE_BLEND when
-	// copied out. Blending them against a matching-chroma, zero-alpha
-	// background reconstructs the correct non-premultiplied color
-	// (C*w + C*(1-w) = C); clearing to black instead would leave a dark fringe
-	// (C*w against 0) around the shape.
-	renderer.SetDrawBlendMode(sdl.BLENDMODE_NONE)
-	renderer.SetDrawColor(color.R, color.G, color.B, 0)
-	renderer.Clear()
-
-	localRect := sdl.Rect{X: 0, Y: 0, W: destRect.W, H: destRect.H}
-	opaqueColor := sdl.Color{R: color.R, G: color.G, B: color.B, A: 255}
-	draw(&localRect, opaqueColor)
-
-	renderer.SetRenderTarget(prevTarget)
-	renderer.SetDrawBlendMode(prevBlendMode)
-
-	tex.SetBlendMode(sdl.BLENDMODE_BLEND)
-	tex.SetAlphaMod(color.A)
-	renderer.Copy(tex, &localRect, destRect)
-}
-
-var (
-	translucentScratchTexture *sdl.Texture
-	translucentScratchW       int32
-	translucentScratchH       int32
-)
-
-func getScratchTexture(renderer *sdl.Renderer, w, h int32) (*sdl.Texture, error) {
-	if translucentScratchTexture != nil && translucentScratchW >= w && translucentScratchH >= h {
-		return translucentScratchTexture, nil
-	}
-
-	// Grow to cover both the cached and requested dimensions on each axis so
-	// alternating aspect ratios (a tall pill then a wide one) don't destroy and
-	// recreate the texture every frame.
-	if translucentScratchW > w {
-		w = translucentScratchW
-	}
-	if translucentScratchH > h {
-		h = translucentScratchH
-	}
-
-	if translucentScratchTexture != nil {
-		translucentScratchTexture.Destroy()
-	}
-
-	tex, err := renderer.CreateTexture(sdl.PIXELFORMAT_RGBA8888, sdl.TEXTUREACCESS_TARGET, w, h)
-	if err != nil {
-		translucentScratchTexture = nil
-		translucentScratchW = 0
-		translucentScratchH = 0
-		return nil, err
-	}
-
-	translucentScratchTexture = tex
-	translucentScratchW = w
-	translucentScratchH = h
-	return tex, nil
-}
-
-// destroyScratchTexture releases the cached scratch texture and resets the
-// cache. It must run before the renderer that owns the texture is destroyed:
-// the cache is a package global that outlives any single window, so a later
-// reuse would otherwise hand a freed texture back to SDL.
-func destroyScratchTexture() {
-	if translucentScratchTexture != nil {
-		translucentScratchTexture.Destroy()
-		translucentScratchTexture = nil
-		translucentScratchW = 0
-		translucentScratchH = 0
-	}
 }
 
 // DrawSmoothScrollbar renders a simple square scrollbar

@@ -154,6 +154,13 @@ func initWindowWithSize(title string, width, height int32, displayBackground boo
 		}
 	}
 
+	atlas, err := NewShapeAtlas(renderer, 64)
+	if err != nil {
+		GetInternalLogger().Error("Failed to create shape atlas", "error", err)
+	} else {
+		shapes = atlas
+	}
+
 	win.loadBackground()
 
 	return win
@@ -188,9 +195,10 @@ func (window *Window) closeWindow() {
 	if window.Background != nil {
 		window.Background.Destroy()
 	}
-	// Release the cached scratch texture before its owning renderer, otherwise
-	// the package-global cache dangles past this window's lifetime.
-	destroyScratchTexture()
+	if shapes != nil {
+		shapes.Destroy()
+		shapes = nil
+	}
 	window.Renderer.Destroy()
 	window.Window.Destroy()
 
