@@ -7,6 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/veandco/go-sdl2/sdl"
+	"go.uber.org/atomic"
+
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
@@ -28,6 +31,78 @@ var scenarios = []string{
 	"kb-url-10",
 	"kb-numeric",
 	"kb-general-symbols",
+	"confirm-text",
+	"confirm-image",
+	"select-3",
+	"process-text",
+	"process-image",
+	"process-progress",
+	"opts-basic",
+}
+
+func runMessage(name string) bool {
+	var err error
+	switch name {
+	case "confirm-text":
+		_, err = gaba.ConfirmationMessage("Delete this save file? This cannot be undone and the slot will be empty afterwards.", footer(), gaba.MessageOptions{})
+	case "confirm-image":
+		_, err = gaba.ConfirmationMessage("Install the update now?", footer(), gaba.MessageOptions{ImagePath: imagePath})
+	case "select-3":
+		_, err = gaba.SelectionMessage("Choose a region", []gaba.SelectionOption{
+			{DisplayName: "Europe", Description: "Releases from Europe", Value: "eu"},
+			{DisplayName: "Japan", Value: "jp"},
+			{DisplayName: "North America", Description: "Releases from North America", Value: "na"},
+			{DisplayName: "Asia", Value: "as"},
+			{DisplayName: "World", Value: "w"},
+		}, footer(), gaba.SelectionMessageSettings{})
+	case "process-text":
+		_, err = gaba.ProcessMessage("Scanning your library, this may take a moment", gaba.ProcessMessageOptions{FooterHelpItems: footer()}, func() (int, error) {
+			time.Sleep(30 * time.Second)
+			return 0, nil
+		})
+	case "process-image":
+		data, readErr := os.ReadFile(imagePath)
+		if readErr != nil {
+			fmt.Fprintln(os.Stderr, readErr)
+			return true
+		}
+		_, err = gaba.ProcessMessage("Loading", gaba.ProcessMessageOptions{ImageBytes: data, FooterHelpItems: footer()}, func() (int, error) {
+			time.Sleep(30 * time.Second)
+			return 0, nil
+		})
+	case "process-progress":
+		progress := atomic.NewFloat64(0.42)
+		_, err = gaba.ProcessMessage("Downloading", gaba.ProcessMessageOptions{ShowProgressBar: true, Progress: progress, FooterHelpItems: footer()}, func() (int, error) {
+			time.Sleep(30 * time.Second)
+			return 0, nil
+		})
+	case "opts-basic":
+		_, err = gaba.OptionsList("Settings", gaba.OptionListSettings{FooterHelpItems: footer()}, []gaba.ItemWithOptions{
+			{Item: gaba.MenuItem{Text: "Language"}, Options: []gaba.Option{
+				{DisplayName: "English", Value: "en"},
+				{DisplayName: "Francais", Value: "fr"},
+				{DisplayName: "Deutsch", Value: "de"},
+			}},
+			{Item: gaba.MenuItem{Text: "Password"}, Options: []gaba.Option{
+				{DisplayName: "secret", Value: "secret", Type: gaba.OptionTypeKeyboard, KeyboardPrompt: "Password", Masked: true},
+			}},
+			{Item: gaba.MenuItem{Text: "Clear cache"}, Options: []gaba.Option{
+				{DisplayName: "Run", Value: "run", Type: gaba.OptionTypeClickable},
+			}},
+			{Item: gaba.MenuItem{Text: "Accent color"}, Options: []gaba.Option{
+				{DisplayName: "Teal", Value: sdl.Color{R: 0, G: 128, B: 128, A: 255}, Type: gaba.OptionTypeColorPicker},
+			}},
+			{Item: gaba.MenuItem{Text: "A setting whose label is far too long to fit on a narrow screen"}, Options: []gaba.Option{
+				{DisplayName: "An equally long value that also overflows its half of the row", Value: "long"},
+			}},
+		})
+	default:
+		return false
+	}
+	if err != nil && err != gaba.ErrCancelled {
+		fmt.Fprintln(os.Stderr, err)
+	}
+	return true
 }
 
 func runKeyboard(name string) bool {
@@ -117,7 +192,11 @@ func main() {
 
 	opts, ok := listOptions(*scenario)
 	isKeyboard := strings.HasPrefix(*scenario, "kb-")
-	if !ok && !isKeyboard {
+	isMessage := false
+	for _, n := range scenarios[13:] {
+		isMessage = isMessage || n == *scenario
+	}
+	if !ok && !isKeyboard && !isMessage {
 		fmt.Fprintf(os.Stderr, "unknown scenario %q\n", *scenario)
 		os.Exit(2)
 	}
@@ -128,6 +207,11 @@ func main() {
 		IsNextUI:       false,
 	})
 	defer gaba.Close()
+
+	if isMessage {
+		runMessage(*scenario)
+		return
+	}
 
 	if isKeyboard {
 		if !runKeyboard(*scenario) {
