@@ -35,6 +35,8 @@ func Init(title string, showBackground bool, winOpts WindowOptions, orientation 
 
 	window = initWindow(title, showBackground, winOpts, orientation)
 
+	LogSDLInfo(window.Renderer)
+
 	initFonts(DefaultFontSizes)
 
 	if !constants.IsDevMode() && pbc.DevicePath != "" {
