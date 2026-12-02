@@ -17,7 +17,7 @@ for scenario in list-basic list-scrolled list-long-text list-multiselect list-em
     fi
   done
 done
-for scenario in kb-general kb-url-5 kb-url-10 kb-numeric; do
+for scenario in kb-general kb-url-5 kb-url-10 kb-numeric kb-general-symbols; do
   for res in 640x480 720x720 1024x768 1280x720; do
     w=${res%x*}
     h=${res#*x}
