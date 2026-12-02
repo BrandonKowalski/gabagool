@@ -38,11 +38,8 @@ func footer() []gaba.FooterHelpItem {
 }
 
 func listOptions(name string) (gaba.ListOptions, bool) {
-	opts := gaba.ListOptions{
-		Title:           "Gallery",
-		Items:           items(30),
-		FooterHelpItems: footer(),
-	}
+	opts := gaba.DefaultListOptions("Gallery", items(30))
+	opts.FooterHelpItems = footer()
 	switch name {
 	case "list-basic":
 	case "list-scrolled":
