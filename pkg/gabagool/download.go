@@ -1,12 +1,14 @@
 package gabagool
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -22,6 +24,7 @@ type Download struct {
 	Location    string        // Local file path to save to
 	DisplayName string        // Optional display name (uses filename if empty)
 	Timeout     time.Duration // Request timeout (default: 120 minutes)
+	Fetch       func(ctx context.Context, report func(done, total int64)) error
 }
 
 // DownloadError represents a failed download with its error.
@@ -89,6 +92,7 @@ func resolveDownloadLabels(opts DownloadManagerOptions) downloadLabels {
 }
 
 type downloadJob struct {
+	mu             sync.Mutex
 	download       Download
 	progress       float64
 	totalSize      int64
@@ -130,6 +134,8 @@ type downloadManager struct {
 	showSpeed bool
 
 	labels downloadLabels
+
+	workers sync.WaitGroup
 }
 
 func newDownloadManager(downloads []Download, headers map[string]string) *downloadManager {
@@ -188,20 +194,7 @@ func DownloadManager(downloads []Download, headers map[string]string, opts Downl
 	processor := internal.GetInputProcessor()
 
 	for _, download := range downloads {
-		timeout := download.Timeout
-		if timeout == 0 {
-			timeout = 120 * time.Minute
-		}
-
-		job := &downloadJob{
-			download:   download,
-			timeout:    timeout,
-			progress:   0,
-			isComplete: false,
-			hasError:   false,
-			cancelChan: make(chan struct{}),
-		}
-		downloadManager.downloadQueue = append(downloadManager.downloadQueue, job)
+		downloadManager.downloadQueue = append(downloadManager.downloadQueue, newDownloadJob(download))
 	}
 
 	downloadManager.startNextDownloads()
@@ -256,6 +249,8 @@ func DownloadManager(downloads []Download, headers map[string]string, opts Downl
 		window.Present()
 	}
 
+	downloadManager.wait()
+
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +276,22 @@ func DownloadManager(downloads []Download, headers map[string]string, opts Downl
 	return &result, nil
 }
 
+func newDownloadJob(download Download) *downloadJob {
+	timeout := download.Timeout
+	if timeout == 0 {
+		timeout = 120 * time.Minute
+	}
+	return &downloadJob{
+		download:   download,
+		timeout:    timeout,
+		cancelChan: make(chan struct{}),
+	}
+}
+
+func (dm *downloadManager) wait() {
+	dm.workers.Wait()
+}
+
 func (dm *downloadManager) isInputAllowed() bool {
 	return time.Since(dm.lastInputTime) >= dm.inputDelay
 }
@@ -293,8 +304,8 @@ func (dm *downloadManager) getAverageSpeed() float64 {
 	var totalSpeed float64
 	activeCount := 0
 	for _, job := range dm.activeJobs {
-		if job.currentSpeed > 0 {
-			totalSpeed += job.currentSpeed
+		if speed := job.view().currentSpeed; speed > 0 {
+			totalSpeed += speed
 			activeCount++
 		}
 	}
@@ -317,7 +328,15 @@ func (dm *downloadManager) startNextDownloads() {
 		dm.downloadQueue = dm.downloadQueue[1:]
 		dm.activeJobs = append(dm.activeJobs, job)
 
-		go dm.downloadFile(job)
+		dm.workers.Add(1)
+		go func() {
+			defer dm.workers.Done()
+			if job.download.Fetch != nil {
+				dm.runFetch(job)
+			} else {
+				dm.downloadFile(job)
+			}
+		}()
 	}
 }
 
@@ -325,11 +344,12 @@ func (dm *downloadManager) updateJobStatus() {
 	var remaining []*downloadJob
 
 	for _, job := range dm.activeJobs {
-		if job.isComplete {
+		complete, failed, err := job.outcome()
+		if complete {
 			dm.completedDownloads = append(dm.completedDownloads, job.download)
-		} else if job.hasError {
+		} else if failed {
 			dm.failedDownloads = append(dm.failedDownloads, job.download)
-			dm.errors = append(dm.errors, job.error)
+			dm.errors = append(dm.errors, err)
 		} else {
 			remaining = append(remaining, job)
 		}
@@ -341,24 +361,105 @@ func (dm *downloadManager) updateJobStatus() {
 func (dm *downloadManager) cancelAllDownloads() {
 	for _, job := range dm.activeJobs {
 		close(job.cancelChan)
-		if !job.isComplete && !job.hasError {
-			job.hasError = true
-			job.error = ErrDownloadCancelled
+		job.finish(ErrDownloadCancelled)
+		if complete, _, err := job.outcome(); complete {
+			dm.completedDownloads = append(dm.completedDownloads, job.download)
+		} else {
 			dm.failedDownloads = append(dm.failedDownloads, job.download)
-			dm.errors = append(dm.errors, job.error)
+			dm.errors = append(dm.errors, err)
 		}
 	}
 
 	for _, job := range dm.downloadQueue {
-		job.hasError = true
-		job.error = ErrDownloadCancelled
+		job.finish(ErrDownloadCancelled)
 		dm.failedDownloads = append(dm.failedDownloads, job.download)
-		dm.errors = append(dm.errors, job.error)
+		dm.errors = append(dm.errors, ErrDownloadCancelled)
 	}
 
 	dm.activeJobs = []*downloadJob{}
 	dm.downloadQueue = []*downloadJob{}
 	dm.isAllComplete = true
+}
+
+type jobView struct {
+	progress       float64
+	totalSize      int64
+	downloadedSize int64
+	currentSpeed   float64
+}
+
+func (job *downloadJob) view() jobView {
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	return jobView{
+		progress:       job.progress,
+		totalSize:      job.totalSize,
+		downloadedSize: job.downloadedSize,
+		currentSpeed:   job.currentSpeed,
+	}
+}
+
+func (job *downloadJob) outcome() (bool, bool, error) {
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	return job.isComplete, job.hasError, job.error
+}
+
+func (job *downloadJob) finish(err error) {
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	if job.isComplete || job.hasError {
+		return
+	}
+	if err != nil {
+		job.hasError = true
+		job.error = err
+		return
+	}
+	job.isComplete = true
+}
+
+func (job *downloadJob) start() {
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	job.lastSpeedUpdate = time.Now()
+	job.lastSpeedBytes = 0
+	job.currentSpeed = 0
+}
+
+func (job *downloadJob) record(done, total int64) {
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	job.downloadedSize = done
+	job.totalSize = total
+	if total > 0 {
+		job.progress = float64(done) / float64(total)
+	}
+	now := time.Now()
+	elapsed := now.Sub(job.lastSpeedUpdate).Seconds()
+	if elapsed >= 0.5 {
+		job.currentSpeed = float64(done-job.lastSpeedBytes) / elapsed
+		job.lastSpeedUpdate = now
+		job.lastSpeedBytes = done
+	}
+}
+
+func (dm *downloadManager) runFetch(job *downloadJob) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-job.cancelChan:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	job.start()
+	err := job.download.Fetch(ctx, job.record)
+	if ctx.Err() != nil {
+		err = ErrDownloadCancelled
+	}
+	job.finish(err)
 }
 
 func (dm *downloadManager) downloadFile(job *downloadJob) {
@@ -367,15 +468,13 @@ func (dm *downloadManager) downloadFile(job *downloadJob) {
 
 	dir := filepath.Dir(filePath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		job.hasError = true
-		job.error = err
+		job.finish(err)
 		return
 	}
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
-		job.hasError = true
-		job.error = err
+		job.finish(err)
 		return
 	}
 
@@ -407,48 +506,32 @@ func (dm *downloadManager) downloadFile(job *downloadJob) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		job.hasError = true
-		job.error = err
+		job.finish(err)
 		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		job.hasError = true
-		job.error = fmt.Errorf("bad status: %s", resp.Status)
+		job.finish(fmt.Errorf("bad status: %s", resp.Status))
 		return
 	}
 
-	job.totalSize = resp.ContentLength
+	total := resp.ContentLength
+	job.record(0, total)
 
 	out, err := os.Create(filePath)
 	if err != nil {
-		job.hasError = true
-		job.error = err
+		job.finish(err)
 		return
 	}
 	defer out.Close()
 
-	job.lastSpeedUpdate = time.Now()
-	job.lastSpeedBytes = 0
-	job.currentSpeed = 0
+	job.start()
 
 	reader := &progressReader{
 		reader: resp.Body,
 		onProgress: func(bytesRead int64) {
-			job.downloadedSize = bytesRead
-			if job.totalSize > 0 {
-				job.progress = float64(bytesRead) / float64(job.totalSize)
-			}
-
-			now := time.Now()
-			elapsed := now.Sub(job.lastSpeedUpdate).Seconds()
-			if elapsed >= 0.5 {
-				bytesDiff := bytesRead - job.lastSpeedBytes
-				job.currentSpeed = float64(bytesDiff) / elapsed
-				job.lastSpeedUpdate = now
-				job.lastSpeedBytes = bytesRead
-			}
+			job.record(bytesRead, total)
 		},
 		reportInterval: 1024,
 	}
@@ -461,15 +544,9 @@ func (dm *downloadManager) downloadFile(job *downloadJob) {
 
 	select {
 	case err := <-done:
-		if err != nil {
-			job.hasError = true
-			job.error = err
-		} else {
-			job.isComplete = true
-		}
+		job.finish(err)
 	case <-job.cancelChan:
-		job.hasError = true
-		job.error = ErrDownloadCancelled
+		job.finish(ErrDownloadCancelled)
 	}
 }
 
@@ -707,6 +784,7 @@ func (dm *downloadManager) renderMultipleDownloads(renderer *sdl.Renderer, windo
 }
 
 func (dm *downloadManager) renderDownloadItem(renderer *sdl.Renderer, job *downloadJob, windowWidth int32, startY int32, filenameHeight int32, spacingBetweenFilenameAndBar int32) {
+	v := job.view()
 	font := internal.Fonts.SmallFont
 
 	var displayText string
@@ -747,7 +825,7 @@ func (dm *downloadManager) renderDownloadItem(renderer *sdl.Renderer, job *downl
 		H: dm.progressBarHeight,
 	}
 
-	progressWidth := int32(float64(dm.progressBarWidth) * job.progress)
+	progressWidth := int32(float64(dm.progressBarWidth) * v.progress)
 
 	// Use smooth progress bar with anti-aliased rounded edges
 	internal.DrawSmoothProgressBar(
@@ -758,11 +836,11 @@ func (dm *downloadManager) renderDownloadItem(renderer *sdl.Renderer, job *downl
 		sdl.Color{R: 100, G: 150, B: 255, A: 255},
 	)
 
-	percentText := fmt.Sprintf("%.0f%%", job.progress*100)
-	if job.totalSize > 0 {
-		downloadedMB := float64(job.downloadedSize) / 1048576.0
-		totalMB := float64(job.totalSize) / 1048576.0
-		percentText = fmt.Sprintf("%.0f%% (%.1fMB/%.1fMB)", job.progress*100, downloadedMB, totalMB)
+	percentText := fmt.Sprintf("%.0f%%", v.progress*100)
+	if v.totalSize > 0 {
+		downloadedMB := float64(v.downloadedSize) / 1048576.0
+		totalMB := float64(v.totalSize) / 1048576.0
+		percentText = fmt.Sprintf("%.0f%% (%.1fMB/%.1fMB)", v.progress*100, downloadedMB, totalMB)
 	}
 
 	percentSurface, err := font.RenderUTF8Blended(percentText, sdl.Color{R: 255, G: 255, B: 255, A: 255})
@@ -785,8 +863,8 @@ func (dm *downloadManager) renderDownloadItem(renderer *sdl.Renderer, job *downl
 	}
 
 	// Only show individual speed for single downloads; use average speed for multiple
-	if dm.showSpeed && job.currentSpeed > 0 && len(dm.activeJobs) == 1 {
-		speedMBps := job.currentSpeed / 1048576.0
+	if dm.showSpeed && v.currentSpeed > 0 && len(dm.activeJobs) == 1 {
+		speedMBps := v.currentSpeed / 1048576.0
 		speedText := fmt.Sprintf("%.2f MB/s", speedMBps)
 		speedSurface, err := font.RenderUTF8Blended(speedText, sdl.Color{R: 150, G: 200, B: 255, A: 255})
 		if err == nil && speedSurface != nil {
