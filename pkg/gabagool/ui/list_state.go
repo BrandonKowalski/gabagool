@@ -43,6 +43,13 @@ func NewListState(items []MenuItem, selected, visibleStart int, multiSelect bool
 	}
 }
 
+func (s *ListState) chosen() map[int]bool {
+	if s.Chosen == nil {
+		s.Chosen = make(map[int]bool)
+	}
+	return s.Chosen
+}
+
 func (s *ListState) LastJump() JumpKind {
 	return s.lastJump
 }
@@ -117,7 +124,7 @@ func (s *ListState) MoveSelection(delta int) {
 
 	s.Selected = newIndex
 	s.scrollTo(newIndex)
-	s.UpdateSelectionState()
+	s.updateSelectionState()
 	if s.Selected == beforeSel && s.VisibleStart == beforeStart {
 		jump = JumpNone
 	}
@@ -199,10 +206,10 @@ func (s *ListState) moveItemOneStep(direction int) bool {
 		delete(s.Chosen, targetIndex)
 
 		if currentSelected {
-			s.Chosen[targetIndex] = true
+			s.chosen()[targetIndex] = true
 		}
 		if targetSelected {
-			s.Chosen[currentIndex] = true
+			s.chosen()[currentIndex] = true
 		}
 	}
 
@@ -226,7 +233,7 @@ func (s *ListState) ToggleMultiSelect() {
 		s.Chosen = make(map[int]bool)
 	}
 
-	s.UpdateSelectionState()
+	s.updateSelectionState()
 }
 
 func (s *ListState) ToggleSelection(i int) {
@@ -236,7 +243,7 @@ func (s *ListState) ToggleSelection(i int) {
 
 	s.Items[i].Selected = !s.Items[i].Selected
 	if s.Items[i].Selected {
-		s.Chosen[i] = true
+		s.chosen()[i] = true
 	} else {
 		delete(s.Chosen, i)
 	}
@@ -246,7 +253,7 @@ func (s *ListState) SelectAll() {
 	for i := range s.Items {
 		if !s.Items[i].NotMultiSelectable {
 			s.Items[i].Selected = true
-			s.Chosen[i] = true
+			s.chosen()[i] = true
 		}
 	}
 }
@@ -258,7 +265,7 @@ func (s *ListState) DeselectAll() {
 	s.Chosen = make(map[int]bool)
 }
 
-func (s *ListState) UpdateSelectionState() {
+func (s *ListState) updateSelectionState() {
 	if !s.MultiSelect {
 		for i := range s.Items {
 			s.Items[i].Selected = i == s.Selected

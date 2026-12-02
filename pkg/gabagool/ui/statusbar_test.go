@@ -32,10 +32,10 @@ func TestStatusBarUsesTextCache(t *testing.T) {
 	}
 }
 
-func TestStatusBarMeasureMatchesWidth(t *testing.T) {
+func TestStatusBarMeasureIsEmptyWhenDisabled(t *testing.T) {
 	useTestTheme(t)
 	sb := &StatusBar{Options: StatusBarOptions{ShowTime: true}}
-	if sb.Width() != 0 || sb.Measure(Constraints{MaxW: Unbounded, MaxH: Unbounded}) != (Size{}) {
+	if sb.Measure(Constraints{MaxW: Unbounded, MaxH: Unbounded}) != (Size{}) {
 		t.Fatal("disabled status bar has size")
 	}
 	sb.Options.Enabled = true
@@ -43,18 +43,16 @@ func TestStatusBarMeasureMatchesWidth(t *testing.T) {
 	if m.W <= 0 || m.H <= 0 {
 		t.Fatalf("measure %+v", m)
 	}
-	if want := T().ScreenMargin + m.W + T().SpaceS; sb.Width() != want {
-		t.Fatalf("width %v want %v", sb.Width(), want)
-	}
 }
 
 func TestStatusBarReadsDynamicIcon(t *testing.T) {
 	useTestTheme(t)
 	icon := NewDynamicStatusBarIcon("a")
 	sb := &StatusBar{Options: StatusBarOptions{Enabled: true, Icons: []StatusBarIcon{{Dynamic: icon}}}}
-	narrow := sb.Width()
+	unbounded := Constraints{MaxW: Unbounded, MaxH: Unbounded}
+	narrow := sb.Measure(unbounded).W
 	icon.SetText("a much longer icon text")
-	if sb.Width() <= narrow {
+	if sb.Measure(unbounded).W <= narrow {
 		t.Fatal("dynamic icon text ignored")
 	}
 	d := newTestDrawer(t, 320, 60)
@@ -66,5 +64,17 @@ func TestStatusBarReadsDynamicIcon(t *testing.T) {
 	sb.Draw(d)
 	if litPixels(t, d, sdl.Rect{W: 320, H: 60}) >= wide {
 		t.Fatal("draw did not follow the dynamic text")
+	}
+}
+
+func TestStatusBarPillFilledWithoutShapeAtlas(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 320, 60)
+	sb := &StatusBar{Options: StatusBarOptions{Enabled: true, Icons: []StatusBarIcon{{Text: "W"}}}}
+	sb.Layout(sdl.FRect{W: 320, H: 60})
+	sb.Draw(d)
+	area := sdl.Rect{X: 316, Y: 4, W: 3, H: 10}
+	if got := litPixels(t, d, area); got != int(area.W*area.H) {
+		t.Fatalf("status pill lit %d of %d", got, area.W*area.H)
 	}
 }

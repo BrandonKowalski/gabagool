@@ -114,7 +114,7 @@ func TestImagesWithSamePathShareOneLoadedTexture(t *testing.T) {
 	path := writeRedPNG(t)
 	loads := internal.ImageLoadCount()
 	a, b := &Image{Path: path}, &Image{}
-	b.SetPath(path)
+	b.Path = path
 	for _, i := range []*Image{a, b, a, b} {
 		i.Layout(sdl.FRect{W: 64, H: 64})
 		i.Draw(d)
@@ -173,9 +173,6 @@ func TestLabelMarqueeUsesItsOwnSpeed(t *testing.T) {
 	font := internal.LoadTestFont(18)
 	text := "A very long label that cannot possibly fit in the box"
 	l := NewLabel(text, font, white)
-	if l.MarqueeSpeed != T().MarqueeSpeed || l.MarqueePause != T().MarqueePause {
-		t.Fatalf("defaults %v %v", l.MarqueeSpeed, l.MarqueePause)
-	}
 	l.Scroll = true
 	l.MarqueeSpeed = 10
 	l.MarqueePause = time.Millisecond
@@ -211,10 +208,34 @@ func TestLabelNegativeSpeedFallsBackToTheme(t *testing.T) {
 	l := NewLabel("A very long label that cannot possibly fit in the box", internal.LoadTestFont(18), white)
 	l.Scroll = true
 	l.MarqueeSpeed = -60
-	l.MarqueePause = -1
 	l.Layout(sdl.FRect{W: 100, H: 30})
 	l.Update(T().MarqueePause + 100*time.Millisecond)
 	if l.marquee.Offset() <= 0 {
 		t.Fatal("negative speed stopped the marquee")
+	}
+}
+
+func TestLabelNegativePauseMeansNoPause(t *testing.T) {
+	l := &Label{Text: "A very long label that cannot possibly fit in the box", Font: internal.LoadTestFont(18), Color: white, Scroll: true, MarqueePause: -1}
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Update(100 * time.Millisecond)
+	if l.marquee.Offset() <= 0 {
+		t.Fatal("negative pause still paused")
+	}
+}
+
+func TestLabelZeroPauseUsesTheme(t *testing.T) {
+	l := &Label{Text: "A very long label that cannot possibly fit in the box", Font: internal.LoadTestFont(18), Color: white, Scroll: true}
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Update(100 * time.Millisecond)
+	if l.marquee.Offset() != 0 {
+		t.Fatal("zero pause did not use the theme pause")
+	}
+}
+
+func TestNewLabelLeavesMarqueeFieldsZero(t *testing.T) {
+	l := NewLabel("x", internal.LoadTestFont(18), white)
+	if l.MarqueeSpeed != 0 || l.MarqueePause != 0 {
+		t.Fatalf("speed %v pause %v", l.MarqueeSpeed, l.MarqueePause)
 	}
 }

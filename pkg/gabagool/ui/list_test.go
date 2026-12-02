@@ -46,14 +46,14 @@ func rowY(l *List, i int) float32 {
 }
 
 func screenRowY(l *List, i int) float32 {
-	return l.rect.Y + float32(i)*l.RowPitch() - l.ScrollOffset()
+	return l.rect.Y + float32(i)*l.RowPitch() - l.scrollOffset()
 }
 
 func assertPillRidesRow(t *testing.T, l *List) {
 	t.Helper()
 	for f := 0; f < 100; f++ {
 		l.Update(frame)
-		pill, row := l.PillRect().Y, screenRowY(l, l.State.Selected)
+		pill, row := l.pillRect().Y, screenRowY(l, l.State.Selected)
 		if d := pill - row; d > 0.5 || d < -0.5 {
 			t.Fatalf("frame %d pill %v row %v", f, pill, row)
 		}
@@ -64,8 +64,8 @@ func TestPillRidesRowWhenScrollingPastPageEnd(t *testing.T) {
 	l := laidOut(t, 30, 8)
 	press(l, constants.VirtualButtonDown)
 	assertPillRidesRow(t, l)
-	if l.ScrollOffset() != l.RowPitch() {
-		t.Fatalf("offset %v", l.ScrollOffset())
+	if l.scrollOffset() != l.RowPitch() {
+		t.Fatalf("offset %v", l.scrollOffset())
 	}
 }
 
@@ -82,8 +82,8 @@ func TestPillRidesRowWhenScrollingPastPageTop(t *testing.T) {
 	}
 	press(l, constants.VirtualButtonUp)
 	assertPillRidesRow(t, l)
-	if l.ScrollOffset() != 0 {
-		t.Fatalf("offset %v", l.ScrollOffset())
+	if l.scrollOffset() != 0 {
+		t.Fatalf("offset %v", l.scrollOffset())
 	}
 }
 
@@ -100,8 +100,8 @@ func TestItemsArrivingAfterEmptyLayoutSnap(t *testing.T) {
 	l.Layout(sdl.FRect{W: 600, H: 540})
 	l.Update(frame)
 	textW, _ := sizeText(l.Font, l.State.RowText(20))
-	if l.ScrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() || l.PillRect().Y != rowY(l, 20) || l.PillRect().W != textW+2*T().PillPaddingX {
-		t.Fatalf("offset %v pill %v", l.ScrollOffset(), l.PillRect())
+	if l.scrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() || l.pillRect().Y != rowY(l, 20) || l.pillRect().W != textW+2*T().PillPaddingX {
+		t.Fatalf("offset %v pill %v", l.scrollOffset(), l.pillRect())
 	}
 }
 
@@ -125,7 +125,7 @@ func holdDirection(t *testing.T, l *List, b constants.VirtualButton) {
 		if repeats == 0 {
 			continue
 		}
-		pill := l.PillRect()
+		pill := l.pillRect()
 		row := screenRowY(l, l.State.Selected)
 		if d := pill.Y - row; d > 0.5 || d < -0.5 {
 			t.Fatalf("at %v pill %v row %v", elapsed, pill.Y, row)
@@ -155,11 +155,11 @@ func TestHeldUpPastPageTopKeepsPillVisible(t *testing.T) {
 func TestSinglePressPastEdgeStillChases(t *testing.T) {
 	l := laidOut(t, 30, 8)
 	press(l, constants.VirtualButtonDown)
-	prev := l.ScrollOffset()
+	prev := l.scrollOffset()
 	pitch := l.RowPitch()
 	for f := 0; f < 3; f++ {
 		l.Update(frame)
-		o := l.ScrollOffset()
+		o := l.scrollOffset()
 		if o <= prev || o >= pitch {
 			t.Fatalf("frame %d offset %v after %v", f, o, prev)
 		}
@@ -171,11 +171,11 @@ func TestPillStartsOnSelectedRowWithoutSliding(t *testing.T) {
 	l := newTestList(t, 30, 12)
 	l.Layout(sdl.FRect{W: 600, H: 540})
 	l.Update(frame)
-	if l.PillRect().Y != rowY(l, l.State.Selected) {
-		t.Fatalf("%v", l.PillRect())
+	if l.pillRect().Y != rowY(l, l.State.Selected) {
+		t.Fatalf("%v", l.pillRect())
 	}
-	if l.ScrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() {
-		t.Fatalf("offset %v", l.ScrollOffset())
+	if l.scrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() {
+		t.Fatalf("offset %v", l.scrollOffset())
 	}
 }
 
@@ -183,12 +183,12 @@ func TestPillSlidesOnSingleStep(t *testing.T) {
 	l := laidOut(t, 30, 0)
 	press(l, constants.VirtualButtonDown)
 	l.Update(frame)
-	y := l.PillRect().Y
+	y := l.pillRect().Y
 	if y <= rowY(l, 0) || y >= rowY(l, 1) {
 		t.Fatalf("pill %v not between rows", y)
 	}
 	settle(l)
-	if l.PillRect().Y != rowY(l, 1) {
+	if l.pillRect().Y != rowY(l, 1) {
 		t.Fatal()
 	}
 }
@@ -196,12 +196,12 @@ func TestPillSlidesOnSingleStep(t *testing.T) {
 func TestPillWidthChasesText(t *testing.T) {
 	l := laidOut(t, 30, 0)
 	l.State.Items[1].Text = "A much longer row label"
-	start := l.PillRect().W
+	start := l.pillRect().W
 	press(l, constants.VirtualButtonDown)
 	l.Update(frame)
-	mid := l.PillRect().W
+	mid := l.pillRect().W
 	settle(l)
-	end := l.PillRect().W
+	end := l.pillRect().W
 	if !(start < mid && mid < end) {
 		t.Fatalf("widths %v %v %v", start, mid, end)
 	}
@@ -217,8 +217,8 @@ func TestPillWidthCappedByMaxPillFraction(t *testing.T) {
 	l.MaxPillFraction = 0.5
 	l.Layout(sdl.FRect{W: 600, H: 540})
 	l.Update(frame)
-	if l.PillRect().W != 300 {
-		t.Fatalf("width %v", l.PillRect().W)
+	if l.pillRect().W != 300 {
+		t.Fatalf("width %v", l.pillRect().W)
 	}
 }
 
@@ -226,7 +226,7 @@ func TestWrapSnapsInsteadOfSweeping(t *testing.T) {
 	l := laidOut(t, 30, 29)
 	press(l, constants.VirtualButtonDown)
 	l.Update(frame)
-	if l.ScrollOffset() != 0 || l.PillRect().Y != rowY(l, 0) {
+	if l.scrollOffset() != 0 || l.pillRect().Y != rowY(l, 0) {
 		t.Fatal("wrap animated")
 	}
 }
@@ -238,13 +238,13 @@ func TestPageJumpSnaps(t *testing.T) {
 	if l.State.Selected != 9 || l.State.VisibleStart != 9 {
 		t.Fatalf("%+v", l.State)
 	}
-	if l.ScrollOffset() != 9*l.RowPitch() || l.PillRect().Y != rowY(l, 9) {
-		t.Fatalf("offset %v pill %v", l.ScrollOffset(), l.PillRect())
+	if l.scrollOffset() != 9*l.RowPitch() || l.pillRect().Y != rowY(l, 9) {
+		t.Fatalf("offset %v pill %v", l.scrollOffset(), l.pillRect())
 	}
 	press(l, constants.VirtualButtonLeft)
 	l.Update(frame)
-	if l.State.Selected != 0 || l.ScrollOffset() != 0 || l.PillRect().Y != rowY(l, 0) {
-		t.Fatalf("offset %v pill %v", l.ScrollOffset(), l.PillRect())
+	if l.State.Selected != 0 || l.scrollOffset() != 0 || l.pillRect().Y != rowY(l, 0) {
+		t.Fatalf("offset %v pill %v", l.scrollOffset(), l.pillRect())
 	}
 }
 
@@ -253,15 +253,15 @@ func TestScrollChasesOnStepPastPageEnd(t *testing.T) {
 	press(l, constants.VirtualButtonDown)
 	l.Update(frame)
 	pitch := l.RowPitch()
-	if o := l.ScrollOffset(); o <= 0 || o >= pitch {
+	if o := l.scrollOffset(); o <= 0 || o >= pitch {
 		t.Fatalf("offset %v", o)
 	}
-	if l.PillRect().Y != screenRowY(l, 9) {
-		t.Fatalf("pill %v row %v", l.PillRect(), screenRowY(l, 9))
+	if l.pillRect().Y != screenRowY(l, 9) {
+		t.Fatalf("pill %v row %v", l.pillRect(), screenRowY(l, 9))
 	}
 	settle(l)
-	if l.ScrollOffset() != pitch {
-		t.Fatalf("offset %v", l.ScrollOffset())
+	if l.scrollOffset() != pitch {
+		t.Fatalf("offset %v", l.scrollOffset())
 	}
 }
 
@@ -273,7 +273,7 @@ func TestOldFarJumpDoesNotSnapLaterMoves(t *testing.T) {
 	l.State.Selected = 1
 	l.Layout(l.rect)
 	l.Update(frame)
-	y := l.PillRect().Y
+	y := l.pillRect().Y
 	if y <= rowY(l, 0) || y >= rowY(l, 1) {
 		t.Fatalf("pill %v snapped on a stale jump", y)
 	}
@@ -284,7 +284,7 @@ func TestRepeatedLayoutDoesNotSnap(t *testing.T) {
 	press(l, constants.VirtualButtonDown)
 	l.Layout(sdl.FRect{W: 600, H: 540})
 	l.Update(frame)
-	y := l.PillRect().Y
+	y := l.pillRect().Y
 	if y <= rowY(l, 0) || y >= rowY(l, 1) {
 		t.Fatalf("pill %v snapped on an unchanged layout", y)
 	}
@@ -298,8 +298,8 @@ func TestEmptyListDrawsNoPill(t *testing.T) {
 	l.EmptyColor = white
 	l.Layout(sdl.FRect{W: 600, H: 540})
 	l.Update(frame)
-	if l.PillRect().W != 0 || l.PillRect().H != 0 {
-		t.Fatalf("pill %v", l.PillRect())
+	if l.pillRect().W != 0 || l.pillRect().H != 0 {
+		t.Fatalf("pill %v", l.pillRect())
 	}
 	if press(l, constants.VirtualButtonDown); l.State.Selected != 0 {
 		t.Fatal("empty list moved")
@@ -318,14 +318,14 @@ func TestShortListHasNoScroll(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		press(l, constants.VirtualButtonDown)
 		settle(l)
-		if l.ScrollOffset() != 0 || l.State.VisibleStart != 0 {
-			t.Fatalf("offset %v", l.ScrollOffset())
+		if l.scrollOffset() != 0 || l.State.VisibleStart != 0 {
+			t.Fatalf("offset %v", l.scrollOffset())
 		}
 	}
 	press(l, constants.VirtualButtonRight)
 	settle(l)
-	if l.ScrollOffset() != 0 || l.State.Selected != 4 {
-		t.Fatalf("offset %v %+v", l.ScrollOffset(), l.State)
+	if l.scrollOffset() != 0 || l.State.Selected != 4 {
+		t.Fatalf("offset %v %+v", l.scrollOffset(), l.State)
 	}
 }
 
@@ -342,8 +342,8 @@ func TestResizeRecomputesPageAndKeepsSelectionVisible(t *testing.T) {
 		t.Fatalf("%+v", l.State)
 	}
 	l.Update(frame)
-	if l.PillRect().Y != rowY(l, 8) || l.ScrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() {
-		t.Fatalf("pill %v offset %v", l.PillRect(), l.ScrollOffset())
+	if l.pillRect().Y != rowY(l, 8) || l.scrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() {
+		t.Fatalf("pill %v offset %v", l.pillRect(), l.scrollOffset())
 	}
 }
 
@@ -410,7 +410,7 @@ func TestSelectionChangesBeforeAnimationSettles(t *testing.T) {
 	if l.State.Selected != 1 || len(got) != 1 || got[0] != 1 {
 		t.Fatalf("selected %d calls %v", l.State.Selected, got)
 	}
-	if l.PillRect().Y != rowY(l, 0) {
+	if l.pillRect().Y != rowY(l, 0) {
 		t.Fatal("pill moved before Update")
 	}
 	press(l, constants.VirtualButtonUp)
@@ -467,12 +467,11 @@ func TestDrawLeavesPartialRowBelowLastPageRowEmpty(t *testing.T) {
 	}
 }
 
-func TestListZeroOrNegativeMarqueeFieldsFallBackToTheme(t *testing.T) {
+func TestListZeroOrNegativeMarqueeSpeedFallsBackToTheme(t *testing.T) {
 	for _, v := range []float32{0, -5} {
 		l := newTestList(t, 3, 0)
 		l.State.Items[0].Text = strings.Repeat("Long text ", 20)
 		l.MarqueeSpeed = v
-		l.MarqueePause = time.Duration(v)
 		l.Layout(sdl.FRect{W: 300, H: 540})
 		l.Update(frame)
 		l.Update(T().MarqueePause + 100*time.Millisecond)
@@ -511,5 +510,88 @@ func TestListWithoutScrollEllipsizesFocusedRow(t *testing.T) {
 	text, scrolling := l.focusedText(l.State.RowText(0), l.maxTextW())
 	if scrolling || !strings.HasSuffix(text, "…") {
 		t.Fatalf("scrolling %v text %q", scrolling, text)
+	}
+}
+
+func TestStructLiteralListPressDoesNotPanic(t *testing.T) {
+	l := &List{State: &ListState{Items: items(5)}, Font: internal.LoadTestFont(18)}
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	if !press(l, constants.VirtualButtonDown) || l.State.Selected != 1 {
+		t.Fatalf("selected %d", l.State.Selected)
+	}
+	l.State.MultiSelect = true
+	l.State.Reorder = true
+	press(l, constants.VirtualButtonDown)
+	if l.State.Selected != 2 {
+		t.Fatalf("selected %d", l.State.Selected)
+	}
+}
+
+func TestPillFilledWithoutShapeAtlas(t *testing.T) {
+	useTestTheme(t)
+	if internal.Shapes() != nil {
+		t.Fatal("test expects no shape atlas")
+	}
+	d := newTestDrawer(t, 600, 300)
+	l := newTestList(t, 5, 0)
+	l.Layout(sdl.FRect{W: 600, H: 300})
+	settle(l)
+	l.Draw(d)
+	pad := int32(T().TextPaddingX)
+	area := sdl.Rect{X: 2, Y: 5, W: pad - 4, H: int32(T().RowHeight) - 10}
+	if got := litPixels(t, d, area); got != int(area.W*area.H) {
+		t.Fatalf("pill area lit %d of %d", got, area.W*area.H)
+	}
+}
+
+func TestWidthChangeKeepsSlide(t *testing.T) {
+	l := laidOut(t, 30, 0)
+	press(l, constants.VirtualButtonDown)
+	l.Layout(sdl.FRect{W: 400, H: 540})
+	l.Update(frame)
+	if y := l.pillRect().Y; y <= rowY(l, 0) || y >= rowY(l, 1) {
+		t.Fatalf("pill %v snapped on a width change", y)
+	}
+}
+
+func TestHeightChangeSnaps(t *testing.T) {
+	l := laidOut(t, 30, 0)
+	press(l, constants.VirtualButtonDown)
+	l.Layout(sdl.FRect{W: 600, H: 480})
+	l.Update(frame)
+	if y := l.pillRect().Y; y != rowY(l, 1) {
+		t.Fatalf("pill %v did not snap on a height change", y)
+	}
+}
+
+func TestListNegativePauseMeansNoPause(t *testing.T) {
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+	l.MarqueePause = -1
+	l.Layout(sdl.FRect{W: 300, H: 540})
+	l.Update(frame)
+	l.Update(100 * time.Millisecond)
+	if l.marquee.Offset() <= 0 {
+		t.Fatal("negative pause still paused")
+	}
+}
+
+func TestListZeroPauseUsesTheme(t *testing.T) {
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+	l.MarqueePause = 0
+	l.Layout(sdl.FRect{W: 300, H: 540})
+	l.Update(frame)
+	l.Update(100 * time.Millisecond)
+	if l.marquee.Offset() != 0 {
+		t.Fatal("zero pause did not use the theme pause")
+	}
+}
+
+func TestNewListLeavesMarqueeFieldsZero(t *testing.T) {
+	l := NewList(NewListState(items(1), 0, 0, false), internal.LoadTestFont(18))
+	if l.MarqueeSpeed != 0 || l.MarqueePause != 0 {
+		t.Fatalf("speed %v pause %v", l.MarqueeSpeed, l.MarqueePause)
 	}
 }

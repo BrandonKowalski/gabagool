@@ -48,17 +48,13 @@ type List struct {
 }
 
 func NewList(state *ListState, font *ttf.Font) *List {
-	t := T()
 	return &List{
 		State:           state,
 		Font:            font,
 		InputDelay:      constants.DefaultInputDelay,
 		EmptyColor:      sdl.Color{R: 255, G: 255, B: 255, A: 255},
 		Scroll:          true,
-		MarqueeSpeed:    t.MarqueeSpeed,
-		MarqueePause:    t.MarqueePause,
 		MaxPillFraction: 1,
-		now:             time.Now,
 		marqueeOn:       -1,
 	}
 }
@@ -71,14 +67,14 @@ func (l *List) RowPitch() float32 {
 	return T().RowHeight + l.ItemSpacing
 }
 
-func (l *List) PillRect() sdl.FRect {
+func (l *List) pillRect() sdl.FRect {
 	if len(l.State.Items) == 0 {
 		return sdl.FRect{}
 	}
 	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + l.pillY - l.offset, W: l.pillW, H: T().RowHeight}
 }
 
-func (l *List) ScrollOffset() float32 {
+func (l *List) scrollOffset() float32 {
 	return l.offset
 }
 
@@ -109,7 +105,7 @@ func (l *List) Layout(r sdl.FRect) {
 		pages = 1
 	}
 	l.State.SetPageSize(pages)
-	if !l.laidOut || r != l.rect {
+	if !l.laidOut || r.Y != l.rect.Y || r.H != l.rect.H {
 		l.snapNext = true
 	}
 	l.laidOut = true
@@ -138,6 +134,9 @@ func (l *List) HandleInput(ev Event) bool {
 		return true
 	}
 	if !ev.Repeat {
+		if l.now == nil {
+			l.now = time.Now
+		}
 		now := l.now()
 		if !l.lastInput.IsZero() && now.Sub(l.lastInput) < l.InputDelay {
 			return true
@@ -267,8 +266,8 @@ func (l *List) drawRows(d *Drawer) {
 	renderer := internal.RendererOf(d)
 	pitch := l.RowPitch()
 
-	if atlas := internal.Shapes(); atlas != nil && l.pillW > 0 {
-		atlas.DrawRoundedRect(d, l.PillRect(), t.PillRadius, theme.HighlightColor)
+	if l.pillW > 0 {
+		fillRounded(d, l.pillRect(), t.PillRadius, theme.HighlightColor)
 	}
 
 	textX := l.rect.X + t.TextPaddingX

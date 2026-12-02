@@ -12,7 +12,7 @@ type Tokens struct {
 	RowHeight      float32
 	PillPaddingX   float32
 	TextPaddingX   float32
-	TitleGap       float32
+	FooterGap      float32
 	FooterHeight   float32
 	PillRadius     float32
 	MarqueeSpeed   float32
@@ -31,7 +31,7 @@ func DefaultTokens() Tokens {
 		RowHeight:      60,
 		PillPaddingX:   20,
 		TextPaddingX:   20,
-		TitleGap:       8,
+		FooterGap:      8,
 		FooterHeight:   60,
 		PillRadius:     30,
 		MarqueeSpeed:   240,
@@ -50,7 +50,7 @@ func (t Tokens) Scaled(f float32) Tokens {
 	t.RowHeight *= f
 	t.PillPaddingX *= f
 	t.TextPaddingX *= f
-	t.TitleGap *= f
+	t.FooterGap *= f
 	t.FooterHeight *= f
 	t.PillRadius *= f
 	t.MarqueeSpeed *= f

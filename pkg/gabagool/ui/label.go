@@ -29,8 +29,7 @@ type Label struct {
 }
 
 func NewLabel(text string, font *ttf.Font, color sdl.Color) *Label {
-	t := T()
-	return &Label{Text: text, Font: font, Color: color, MarqueeSpeed: t.MarqueeSpeed, MarqueePause: t.MarqueePause}
+	return &Label{Text: text, Font: font, Color: color}
 }
 
 func sizeText(font *ttf.Font, text string) (float32, float32) {

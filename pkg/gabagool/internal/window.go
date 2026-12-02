@@ -199,6 +199,8 @@ func (window *Window) closeWindow() {
 		shapes.Destroy()
 		shapes = nil
 	}
+	ResetTextCache()
+	ResetImageCache()
 	window.Renderer.Destroy()
 	window.Window.Destroy()
 

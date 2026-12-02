@@ -35,13 +35,16 @@ func (m *Marquee) Update(dt time.Duration, speed float32, pause time.Duration) {
 	if dt < 0 {
 		dt = 0
 	}
+	if pause < 0 {
+		pause = 0
+	}
 	travel := marqueeTravelSeconds(m.overflow, speed)
-	cycle := 2*pause.Seconds() + 2*travel
+	cycle := time.Duration((2*pause.Seconds() + 2*travel) * float64(time.Second))
 	m.elapsed += dt
 	if cycle > 0 {
-		for m.elapsed.Seconds() >= cycle {
-			m.elapsed -= time.Duration(cycle * float64(time.Second))
-		}
+		m.elapsed %= cycle
+	} else {
+		m.elapsed = 0
 	}
 	t := m.elapsed.Seconds()
 	p := pause.Seconds()
@@ -96,8 +99,10 @@ func marqueeTiming(speed float32, pause time.Duration) (float32, time.Duration) 
 	if speed <= 0 {
 		speed = t.MarqueeSpeed
 	}
-	if pause <= 0 {
+	if pause == 0 {
 		pause = t.MarqueePause
+	} else if pause < 0 {
+		pause = 0
 	}
 	return speed, pause
 }

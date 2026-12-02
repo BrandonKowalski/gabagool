@@ -87,3 +87,15 @@ func TestFooterSplitMatchesLegacyCounts(t *testing.T) {
 		t.Fatalf("explicit left %d right %d", len(left), len(right))
 	}
 }
+
+func TestFooterPillsFilledWithoutShapeAtlas(t *testing.T) {
+	useTestTheme(t)
+	f := &Footer{Items: []FooterHelpItem{{ButtonName: "A", HelpText: "Select"}}}
+	d := newTestDrawer(t, 320, 60)
+	f.Layout(sdl.FRect{W: 320, H: 60})
+	f.Draw(d)
+	area := sdl.Rect{X: 2, Y: 20, W: 6, H: 20}
+	if got := litPixels(t, d, area); got != int(area.W*area.H) {
+		t.Fatalf("group pill lit %d of %d", got, area.W*area.H)
+	}
+}

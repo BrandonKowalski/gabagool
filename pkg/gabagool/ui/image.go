@@ -13,10 +13,6 @@ type Image struct {
 	rect sdl.FRect
 }
 
-func (i *Image) SetPath(p string) {
-	i.Path = p
-}
-
 func (i *Image) Measure(c Constraints) Size {
 	var s Size
 	if c.MaxW != Unbounded {

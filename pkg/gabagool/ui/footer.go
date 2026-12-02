@@ -207,19 +207,14 @@ func (f *Footer) Draw(d *Drawer) {
 func (f *Footer) drawGroup(d *Drawer, font *ttf.Font, items []footerItem, g footerGeometry, x, y, h float32) {
 	theme := internal.GetTheme()
 	renderer := internal.RendererOf(d)
-	atlas := internal.Shapes()
-	if atlas != nil {
-		atlas.DrawRoundedRect(d, sdl.FRect{X: x, Y: y, W: g.groupWidth(items), H: h}, T().PillRadius, theme.AccentColor)
-	}
+	fillRounded(d, sdl.FRect{X: x, Y: y, W: g.groupWidth(items), H: h}, T().PillRadius, theme.AccentColor)
 	cx := x + g.padLeft
 	for i, it := range items {
 		if i > 0 {
 			cx += g.between
 		}
 		innerW := g.innerWidth(it.buttonW)
-		if atlas != nil {
-			atlas.DrawRoundedRect(d, sdl.FRect{X: cx, Y: y + g.margin, W: innerW, H: g.innerH}, g.innerH/2, theme.HighlightColor)
-		}
+		fillRounded(d, sdl.FRect{X: cx, Y: y + g.margin, W: innerW, H: g.innerH}, g.innerH/2, theme.HighlightColor)
 		if tex, w, th := internal.RenderTextCached(renderer, font, it.button, theme.ButtonLabelColor); tex != nil {
 			d.Copy(tex, nil, sdl.FRect{X: cx + (innerW-float32(w))/2, Y: y + g.margin + (g.innerH-float32(th))/2, W: float32(w), H: float32(th)})
 		}

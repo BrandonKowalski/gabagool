@@ -7,6 +7,13 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 )
 
+var (
+	floatFallbackLogged bool
+	logFloatFallback    = func(err error) {
+		GetInternalLogger().Warn("Float rendering failed, falling back to integer drawing", "error", err)
+	}
+)
+
 type Drawer struct {
 	renderer  *sdl.Renderer
 	floatOK   bool
@@ -49,10 +56,11 @@ func (d *Drawer) Copy(tex *sdl.Texture, src *sdl.Rect, dst sdl.FRect) {
 		return
 	}
 	if d.floatOK {
-		if err := d.copyF(tex, src, &dst); err == nil {
+		err := d.copyF(tex, src, &dst)
+		if err == nil {
 			return
 		}
-		d.floatOK = false
+		d.disableFloat(err)
 	}
 	rect := RoundFRect(dst)
 	_ = d.renderer.Copy(tex, src, &rect)
@@ -64,13 +72,22 @@ func (d *Drawer) FillRect(dst sdl.FRect, c sdl.Color) {
 	}
 	_ = d.renderer.SetDrawColor(c.R, c.G, c.B, c.A)
 	if d.floatOK {
-		if err := d.fillRectF(&dst); err == nil {
+		err := d.fillRectF(&dst)
+		if err == nil {
 			return
 		}
-		d.floatOK = false
+		d.disableFloat(err)
 	}
 	rect := RoundFRect(dst)
 	_ = d.renderer.FillRect(&rect)
+}
+
+func (d *Drawer) disableFloat(err error) {
+	d.floatOK = false
+	if !floatFallbackLogged {
+		floatFallbackLogged = true
+		logFloatFallback(err)
+	}
 }
 
 func (d *Drawer) PushClip(r sdl.FRect) {

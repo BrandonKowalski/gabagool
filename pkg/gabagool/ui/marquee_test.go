@@ -72,3 +72,18 @@ func TestMarqueeInactiveStaysAtZero(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestMarqueeTinyCycleDoesNotSpin(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		var m Marquee
+		m.Reset(1e-8, 0)
+		m.Update(16*time.Millisecond, 240, 0)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Update did not return")
+	}
+}

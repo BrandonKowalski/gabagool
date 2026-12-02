@@ -144,15 +144,6 @@ func (s *StatusBar) geometry(font *ttf.Font, measure textMeasure) statusBarGeome
 	return g
 }
 
-func (s *StatusBar) Width() float32 {
-	g := s.geometry(internal.Fonts.SmallFont, sizeMeasure)
-	if g.pillW <= 0 {
-		return 0
-	}
-	t := T()
-	return t.ScreenMargin + g.pillW + t.SpaceS
-}
-
 func (s *StatusBar) Measure(c Constraints) Size {
 	g := s.geometry(internal.Fonts.SmallFont, sizeMeasure)
 	return Size{W: g.pillW, H: g.pillH}
@@ -174,9 +165,7 @@ func (s *StatusBar) Draw(d *Drawer) {
 		return
 	}
 	pill := sdl.FRect{X: s.rect.X + s.rect.W - g.pillW, Y: s.rect.Y, W: g.pillW, H: g.pillH}
-	if atlas := internal.Shapes(); atlas != nil {
-		atlas.DrawRoundedRect(d, pill, T().PillRadius, theme.AccentColor)
-	}
+	fillRounded(d, pill, T().PillRadius, theme.AccentColor)
 	x := pill.X + g.padX
 	for i, text := range g.texts {
 		tex, w, h := internal.RenderTextCached(renderer, font, text, theme.HintColor)

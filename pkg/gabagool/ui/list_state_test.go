@@ -200,7 +200,7 @@ func TestLeavingMultiSelectClearsChosen(t *testing.T) {
 func TestEnteringMultiSelectKeepsChosen(t *testing.T) {
 	s := NewListState(items(4), 1, 0, false)
 	s.SetPageSize(9)
-	s.UpdateSelectionState()
+	s.updateSelectionState()
 	s.ToggleMultiSelect()
 	if !s.MultiSelect || !reflect.DeepEqual(s.Chosen, map[int]bool{1: true}) {
 		t.Fatalf("%+v", s)
@@ -456,5 +456,23 @@ func TestUnchangedPageSizeLeavesStateAlone(t *testing.T) {
 	s.SetPageSize(9)
 	if s.VisibleStart != 21 || s.LastJump() != JumpFar || s.jumpSeq != seq {
 		t.Fatalf("%+v %v", s, s.LastJump())
+	}
+}
+
+func TestStructLiteralListStateWritersDoNotPanic(t *testing.T) {
+	s := &ListState{Items: items(4), PageSize: 9, MultiSelect: true}
+	s.ToggleSelection(1)
+	if !reflect.DeepEqual(s.SelectedIndices(), []int{1}) {
+		t.Fatalf("%v", s.Chosen)
+	}
+	s = &ListState{Items: items(4), PageSize: 9, MultiSelect: true}
+	s.SelectAll()
+	if len(s.SelectedIndices()) != 4 {
+		t.Fatalf("%v", s.Chosen)
+	}
+	s = &ListState{Items: items(4), PageSize: 9, MultiSelect: true}
+	s.MoveItem(1)
+	if s.Selected != 1 || s.Items[1].Text != "Item 01" {
+		t.Fatalf("%+v", s.Items)
 	}
 }

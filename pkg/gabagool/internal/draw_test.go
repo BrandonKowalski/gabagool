@@ -146,3 +146,23 @@ func TestDrawerPublicMethodSet(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func TestDrawerLogsFloatFallbackOnce(t *testing.T) {
+	prevLog, prevLogged := logFloatFallback, floatFallbackLogged
+	t.Cleanup(func() { logFloatFallback, floatFallbackLogged = prevLog, prevLogged })
+	floatFallbackLogged = false
+	calls := 0
+	logFloatFallback = func(error) { calls++ }
+	fail := func(*sdl.FRect) error { return errors.New("unsupported") }
+	r := newTestRenderer(t, 64, 64)
+	for i := 0; i < 2; i++ {
+		d := NewDrawer(r)
+		d.floatOK = true
+		d.fillRectF = fail
+		d.FillRect(sdl.FRect{X: 1, Y: 1, W: 2, H: 2}, red)
+		d.FillRect(sdl.FRect{X: 1, Y: 1, W: 2, H: 2}, red)
+	}
+	if calls != 1 {
+		t.Fatalf("logged %d times", calls)
+	}
+}

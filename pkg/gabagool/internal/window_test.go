@@ -1,9 +1,14 @@
 package internal
 
 import (
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/veandco/go-sdl2/sdl"
 )
 
 // On-device (non-dev mode) non-NextUI apps never start the power-button
@@ -34,4 +39,45 @@ func TestStopPowerButtonHandling_HandlerStarted_BalancesAndIsIdempotent(t *testi
 
 	w.stopPowerButtonHandling() // releases the Add(1): counter 1 -> 0
 	w.stopPowerButtonHandling() // no-op: must not go negative
+}
+
+func TestCloseWindowResetsTextAndImageCaches(t *testing.T) {
+	t.Setenv("SDL_VIDEODRIVER", "dummy")
+	if err := sdl.Init(sdl.INIT_VIDEO); err != nil {
+		t.Skipf("no dummy video: %v", err)
+	}
+	win, err := sdl.CreateWindow("test", 0, 0, 64, 64, sdl.WINDOW_HIDDEN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := sdl.CreateRenderer(win, -1, sdl.RENDERER_SOFTWARE)
+	if err != nil {
+		win.Destroy()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ResetTextCache()
+		ResetImageCache()
+	})
+	if tex, _, _ := RenderTextCached(r, LoadTestFont(18), "cached", sdl.Color{R: 255, A: 255}); tex == nil {
+		t.Fatal("text not cached")
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	path := filepath.Join(t.TempDir(), "a.png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if LoadImageCached(r, path) == nil {
+		t.Fatal("image not cached")
+	}
+	w := &Window{Window: win, Renderer: r}
+	w.closeWindow()
+	if TextCacheLen() != 0 || ImageCacheLen() != 0 {
+		t.Fatalf("text %d image %d left after close", TextCacheLen(), ImageCacheLen())
+	}
 }

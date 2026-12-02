@@ -367,7 +367,7 @@ func TestTitleSpacingSetsGapBetweenTitleAndList(t *testing.T) {
 		for i := 0; i < 50; i++ {
 			layoutFrame(s, 640, 480)
 		}
-		return s.List.PillRect().Y
+		return pillTop(t, s)
 	}
 	if d := top(25) - top(5); d != 20 {
 		t.Fatalf("list moved %v for 20 px more spacing", d)
@@ -551,9 +551,6 @@ func snapshot(t *testing.T, r *sdl.Renderer, rect sdl.Rect) []byte {
 
 func TestZeroScrollPauseStartsMarqueeImmediately(t *testing.T) {
 	useTestUI(t)
-	theme := internal.GetTheme()
-	theme.HighlightedTextColor = sdl.Color{R: 255, G: 255, B: 255, A: 255}
-	internal.SetTheme(theme)
 	surface, err := sdl.CreateRGBSurfaceWithFormat(0, 640, 480, 32, uint32(sdl.PIXELFORMAT_RGBA32))
 	if err != nil {
 		t.Fatal(err)
@@ -580,9 +577,9 @@ func TestZeroScrollPauseStartsMarqueeImmediately(t *testing.T) {
 		r.Clear()
 		root.Draw(d)
 	}
-	pill := s.List.PillRect()
-	titleBand := sdl.Rect{W: 640, H: int32(pill.Y)}
-	rowBand := sdl.Rect{Y: int32(pill.Y), W: 640, H: int32(pill.H)}
+	top := int32(pillTop(t, s))
+	titleBand := sdl.Rect{W: 640, H: top}
+	rowBand := sdl.Rect{Y: top, W: 640, H: int32(ui.T().RowHeight)}
 	draw()
 	title0, row0 := snapshot(t, r, titleBand), snapshot(t, r, rowBand)
 	root.Update(100 * time.Millisecond)
@@ -592,5 +589,67 @@ func TestZeroScrollPauseStartsMarqueeImmediately(t *testing.T) {
 	}
 	if bytes.Equal(row0, snapshot(t, r, rowBand)) {
 		t.Fatal("row marquee did not move within 100 ms")
+	}
+}
+
+func TestZeroScrollPauseMapsToNegativePause(t *testing.T) {
+	for _, pause := range []int{0, -5} {
+		useTestUI(t)
+		opts := DefaultListOptions("t", nil)
+		opts.ScrollPauseTime = pause
+		s := NewListScreen(opts)
+		if s.Title.MarqueePause >= 0 || s.List.MarqueePause >= 0 {
+			t.Fatalf("pause %d: title %v list %v", pause, s.Title.MarqueePause, s.List.MarqueePause)
+		}
+	}
+}
+
+var pillColor = sdl.Color{R: 1, G: 200, B: 3, A: 255}
+
+func pillTop(t *testing.T, s *ListScreen) float32 {
+	t.Helper()
+	theme := internal.GetTheme()
+	theme.HighlightColor = pillColor
+	internal.SetTheme(theme)
+	surface, err := sdl.CreateRGBSurfaceWithFormat(0, 640, 480, 32, uint32(sdl.PIXELFORMAT_RGBA32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer surface.Free()
+	r, err := sdl.CreateSoftwareRenderer(surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Destroy()
+	defer internal.ResetTextCache()
+	r.SetDrawColor(0, 0, 0, 255)
+	r.Clear()
+	s.Root().Draw(internal.NewDrawer(r))
+	buf := snapshot(t, r, sdl.Rect{W: 640, H: 480})
+	for y := 0; y < 480; y++ {
+		for x := 0; x < 640; x++ {
+			i := (y*640 + x) * 4
+			if buf[i] == pillColor.R && buf[i+1] == pillColor.G && buf[i+2] == pillColor.B {
+				return float32(y)
+			}
+		}
+	}
+	t.Fatal("no pill drawn")
+	return 0
+}
+
+func TestMovingBetweenImageAndNoImageKeepsSlide(t *testing.T) {
+	opts := testOptions(5)
+	opts.ShowImages = true
+	opts.Items[0].ImageFilename = "a.png"
+	s := newTestScreen(t, opts)
+	from := pillTop(t, s)
+	pressButton(s, constants.VirtualButtonDown)
+	if s.side() != nil {
+		t.Fatal("item without image reserves the side")
+	}
+	pitch := ui.T().RowHeight + float32(opts.ItemSpacing)
+	if y := pillTop(t, s); y <= from || y >= from+pitch {
+		t.Fatalf("pill at %v snapped from %v (pitch %v)", y, from, pitch)
 	}
 }

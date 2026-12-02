@@ -40,7 +40,12 @@ func drawerFor(renderer *sdl.Renderer) *internal.Drawer {
 }
 
 func calculateStatusBarWidth(font *ttf.Font, options StatusBarOptions) int32 {
-	return int32((&ui.StatusBar{Options: options}).Width())
+	m := (&ui.StatusBar{Options: options}).Measure(ui.Constraints{MaxW: ui.Unbounded, MaxH: ui.Unbounded})
+	if m.W <= 0 {
+		return 0
+	}
+	t := ui.T()
+	return int32(t.ScreenMargin + m.W + t.SpaceS)
 }
 
 func renderStatusBar(

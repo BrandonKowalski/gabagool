@@ -16,7 +16,6 @@ type ListScreen struct {
 	List      *ui.List
 	Side      ui.Component
 	Footer    *ui.Footer
-	Help      ui.Component
 
 	help        *helpOverlay
 	showingHelp bool
@@ -50,7 +49,7 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	title.MarqueeSpeed = opts.ScrollSpeed * 60
 	title.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
 	if opts.ScrollPauseTime <= 0 {
-		title.MarqueePause = time.Nanosecond
+		title.MarqueePause = -1
 	}
 
 	list := ui.NewList(state, internal.Fonts.SmallFont)
@@ -87,7 +86,6 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	}
 	if opts.HelpButton != constants.VirtualButtonUnassigned {
 		s.help = newHelpOverlay(opts.HelpTitle, opts.HelpText, opts.HelpExitText)
-		s.Help = s.help
 	}
 	return s
 }
@@ -100,7 +98,7 @@ func (s *ListScreen) Root() ui.Component {
 	s.Footer.Items = s.footerItems()
 	t := ui.T()
 	m := s.Options.Margins
-	content := ui.Column(t.TitleGap,
+	content := ui.Column(t.FooterGap,
 		ui.Grow(ui.Column(float32(s.Options.TitleSpacing),
 			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
 			ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
@@ -111,8 +109,8 @@ func (s *ListScreen) Root() ui.Component {
 		s.background,
 		ui.Inset(ui.Insets{Top: float32(m.Top), Right: float32(m.Right), Bottom: float32(m.Bottom), Left: float32(m.Left)}, content),
 	}
-	if s.Help != nil {
-		layers = append(layers, s.Help)
+	if s.help != nil {
+		layers = append(layers, s.help)
 	}
 	return ui.Layers(layers...)
 }
@@ -127,7 +125,7 @@ func (s *ListScreen) side() ui.Component {
 		if st.Selected >= 0 && st.Selected < len(st.Items) {
 			path = st.Items[st.Selected].ImageFilename
 		}
-		s.image.SetPath(path)
+		s.image.Path = path
 		if path == "" {
 			return nil
 		}
@@ -244,7 +242,10 @@ func (s *ListScreen) jumpTo(i int) {
 	}
 	st.Selected = i
 	st.ScrollTo(i)
-	st.UpdateSelectionState()
+	for j := range st.Items {
+		st.Items[j].Selected = j == i
+	}
+	st.Chosen = map[int]bool{i: true}
 	if s.Options.OnSelect != nil {
 		s.Options.OnSelect(i, &s.Options.Items[i])
 	}
