@@ -31,6 +31,7 @@ type List struct {
 	rect      sdl.FRect
 	laidOut   bool
 	snapNext  bool
+	repeatHop bool
 	seenJump  uint64
 	offset    float32
 	pillY     float32
@@ -142,10 +143,14 @@ func (l *List) HandleInput(ev Event) bool {
 		l.lastInput = now
 	}
 	before := l.State.Selected
+	beforeStart := l.State.VisibleStart
 	if l.State.Reorder {
 		l.State.MoveItem(delta)
 	} else {
 		l.State.MoveSelection(delta)
+	}
+	if ev.Repeat && l.State.VisibleStart != beforeStart {
+		l.repeatHop = true
 	}
 	if l.State.Selected != before && l.onSelect != nil {
 		l.onSelect(l.State.Selected, &l.State.Items[l.State.Selected])
@@ -180,6 +185,8 @@ func (l *List) Update(dt time.Duration) {
 		}
 	}
 	l.snapNext = false
+	hop := l.repeatHop
+	l.repeatHop = false
 
 	if snap {
 		l.offset, l.pillY, l.pillW = targetOffset, targetY, targetW
@@ -187,6 +194,9 @@ func (l *List) Update(dt time.Duration) {
 		l.offset = Follow(l.offset, targetOffset, t.FollowHalfLife, dt)
 		l.pillY = Follow(l.pillY, targetY, t.FollowHalfLife, dt)
 		l.pillW = Follow(l.pillW, targetW, t.FollowHalfLife, dt)
+		if hop {
+			l.offset, l.pillY = targetOffset, targetY
+		}
 		if targetY < l.offset || targetY+t.RowHeight > l.offset+l.rect.H {
 			l.pillY = targetY
 		}

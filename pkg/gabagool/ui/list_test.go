@@ -104,6 +104,68 @@ func TestItemsArrivingAfterEmptyLayoutSnap(t *testing.T) {
 	}
 }
 
+func holdDirection(t *testing.T, l *List, b constants.VirtualButton) {
+	t.Helper()
+	press(l, b)
+	var elapsed, nextRepeat time.Duration = 0, 150 * time.Millisecond
+	repeats := 0
+	for elapsed < 2*time.Second {
+		elapsed += frame
+		for elapsed >= nextRepeat {
+			start := l.State.VisibleStart
+			l.HandleInput(Event{Button: b, Pressed: true, Repeat: true})
+			if l.State.VisibleStart == start {
+				t.Fatalf("repeat %d did not scroll", repeats)
+			}
+			repeats++
+			nextRepeat += 50 * time.Millisecond
+		}
+		l.Update(frame)
+		if repeats == 0 {
+			continue
+		}
+		pill := l.PillRect()
+		row := screenRowY(l, l.State.Selected)
+		if d := pill.Y - row; d > 0.5 || d < -0.5 {
+			t.Fatalf("at %v pill %v row %v", elapsed, pill.Y, row)
+		}
+		if pill.Y < l.rect.Y-0.5 || pill.Y+pill.H > l.rect.Y+l.rect.H+0.5 {
+			t.Fatalf("at %v pill %v outside %v", elapsed, pill, l.rect)
+		}
+	}
+	if repeats < 30 {
+		t.Fatalf("only %d repeats", repeats)
+	}
+}
+
+func TestHeldDownPastPageEndKeepsPillVisible(t *testing.T) {
+	l := laidOut(t, 60, 8)
+	holdDirection(t, l, constants.VirtualButtonDown)
+}
+
+func TestHeldUpPastPageTopKeepsPillVisible(t *testing.T) {
+	l := newTestList(t, 60, 50)
+	l.State.VisibleStart = 50
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	holdDirection(t, l, constants.VirtualButtonUp)
+}
+
+func TestSinglePressPastEdgeStillChases(t *testing.T) {
+	l := laidOut(t, 30, 8)
+	press(l, constants.VirtualButtonDown)
+	prev := l.ScrollOffset()
+	pitch := l.RowPitch()
+	for f := 0; f < 3; f++ {
+		l.Update(frame)
+		o := l.ScrollOffset()
+		if o <= prev || o >= pitch {
+			t.Fatalf("frame %d offset %v after %v", f, o, prev)
+		}
+		prev = o
+	}
+}
+
 func TestPillStartsOnSelectedRowWithoutSliding(t *testing.T) {
 	l := newTestList(t, 30, 12)
 	l.Layout(sdl.FRect{W: 600, H: 540})
