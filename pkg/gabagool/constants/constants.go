@@ -57,10 +57,8 @@ const (
 	// when set to "1" or "true".
 	DisableJoystickInputEnvVar = "DISABLE_JOYSTICK_INPUT"
 
-	// ScreenshotPathEnvVar sets the PNG output path for frame capture (dev mode only).
 	ScreenshotPathEnvVar = "SCREENSHOT_PATH"
 
-	// ScreenshotFrameEnvVar sets which presented frame is captured (default 30).
 	ScreenshotFrameEnvVar = "SCREENSHOT_FRAME"
 )
 
