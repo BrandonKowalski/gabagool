@@ -33,6 +33,7 @@ type OptionsListScreen struct {
 	list         func(ListOptions) (*ListResult, error)
 	result       OptionsListResult
 	cancelled    bool
+	reveal       bool
 }
 
 func NewOptionsListScreen(title string, settings OptionListSettings, items []ItemWithOptions) *OptionsListScreen {
@@ -59,6 +60,7 @@ func NewOptionsListScreen(title string, settings OptionListSettings, items []Ite
 		keyboard:    openKeyboard,
 		list:        List,
 		result:      OptionsListResult{Selected: -1, Action: ListActionSelected},
+		reveal:      true,
 	}
 	if settings.ConfirmButton != constants.VirtualButtonUnassigned {
 		s.confirm = settings.ConfirmButton
@@ -116,24 +118,63 @@ func (s *OptionsListScreen) syncSelected() {
 func (s *OptionsListScreen) Root() ui.Component {
 	s.syncRows()
 	t := ui.T()
-	var content ui.Component
+	inset := ui.Insets{Top: 20, Right: 20, Bottom: 20, Left: 20}
 	if s.picker >= 0 {
-		content = ui.Column(float32(constants.DefaultTitleSpacing),
+		content := ui.Column(float32(constants.DefaultTitleSpacing),
 			ui.Row(t.SpaceM, ui.Grow(spacer{}), s.StatusBar),
 			ui.Grow(s.colorPicker),
 		)
-	} else {
-		content = ui.Column(float32(constants.DefaultTitleSpacing),
-			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
-			ui.Grow(s.Rows),
-		)
+		return ui.Layers(s.background, ui.Inset(inset, content))
 	}
+	content := ui.Column(float32(constants.DefaultTitleSpacing),
+		ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
+		ui.Grow(&optionRowsSlot{screen: s}),
+	)
 	return ui.Layers(
 		s.background,
-		ui.Inset(ui.Insets{Top: 20, Right: 20, Bottom: 20, Left: 20},
-			ui.Column(t.FooterGap, ui.Grow(content), s.Footer),
-		),
+		ui.Inset(inset, ui.Column(t.FooterGap, ui.Grow(content), s.Footer)),
 	)
+}
+
+type optionRowsSlot struct {
+	screen *OptionsListScreen
+}
+
+func (r *optionRowsSlot) Measure(c ui.Constraints) ui.Size { return r.screen.Rows.Measure(c) }
+
+func (r *optionRowsSlot) Layout(rect sdl.FRect) {
+	s := r.screen
+	s.Rows.Layout(rect)
+	if s.reveal {
+		s.reveal = false
+		s.revealSelected()
+	}
+}
+
+func (r *optionRowsSlot) Update(dt time.Duration) { r.screen.Rows.Update(dt) }
+
+func (r *optionRowsSlot) Draw(d *ui.Drawer) { r.screen.Rows.Draw(d) }
+
+func (s *OptionsListScreen) revealSelected() {
+	if !s.hasSelection() || !s.Items[s.selected].IsVisible() {
+		return
+	}
+	first, row := 0, 0
+	for i := range s.Items {
+		if !s.Items[i].IsVisible() {
+			continue
+		}
+		if i < s.visibleStart {
+			first++
+		}
+		if i < s.selected {
+			row++
+		}
+	}
+	if row < first || row >= first+s.Rows.PageSize() {
+		s.scrollTo(s.selected)
+		s.syncRows()
+	}
 }
 
 func (s *OptionsListScreen) syncRows() {

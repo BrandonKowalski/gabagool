@@ -162,6 +162,7 @@ func (h *ColorPicker) getSelectedColor() sdl.Color {
 }
 
 func (h *ColorPicker) selectColor(c sdl.Color) {
+	h.SelectedIndex = 0
 	for i, pc := range h.Colors {
 		if pc.R == c.R && pc.G == c.G && pc.B == c.B {
 			h.SelectedIndex = i

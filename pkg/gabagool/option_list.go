@@ -23,7 +23,7 @@ const (
 //   - Standard: A standard option that will be displayed to the user.
 //   - Keyboard: A keyboard option that will be displayed to the user.
 //   - Clickable: A clickable option that will be displayed to the user.
-//   - ColorPicker: A hexagonal color picker for selecting colors.
+//   - ColorPicker: A color picker for selecting colors.
 //
 // KeyboardPrompt is the text that will be displayed to the user when the option is a keyboard option.
 // For ColorPicker type, Value should be an sdl.Color.

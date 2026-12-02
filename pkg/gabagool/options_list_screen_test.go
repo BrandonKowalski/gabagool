@@ -529,3 +529,55 @@ func TestOptionsListDrawsListAndPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestOptionsListRevealsInitialSelection(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{InitialSelectedIndex: 15}, olItems(20))
+	page := h.s.Rows.PageSize()
+	if h.s.visibleStart > 15 || 15 >= h.s.visibleStart+page || h.s.Rows.First != h.s.visibleStart {
+		t.Fatalf("start %d first %d page %d", h.s.visibleStart, h.s.Rows.First, page)
+	}
+	h = newOLHarness(t, OptionListSettings{InitialSelectedIndex: 15, VisibleStartIndex: 13}, olItems(20))
+	if h.s.visibleStart != 13 || h.s.Rows.First != 13 {
+		t.Fatalf("consistent start changed: %d first %d", h.s.visibleStart, h.s.Rows.First)
+	}
+	h = newOLHarness(t, OptionListSettings{InitialSelectedIndex: 2, VisibleStartIndex: 10}, olItems(20))
+	if h.s.visibleStart > 2 {
+		t.Fatalf("start %d", h.s.visibleStart)
+	}
+}
+
+func TestColorPickerSelectColorResets(t *testing.T) {
+	p := NewHexColorPicker(nil)
+	p.SelectedIndex = 12
+	p.selectColor(sdl.Color{R: 1, G: 2, B: 3, A: 255})
+	if p.SelectedIndex != 0 {
+		t.Fatalf("index %d", p.SelectedIndex)
+	}
+	items := []ItemWithOptions{
+		{Item: MenuItem{Text: "A"}, Options: []Option{{Value: sdl.Color{R: 0, G: 128, B: 128, A: 255}, Type: OptionTypeColorPicker}}},
+		{Item: MenuItem{Text: "B"}, Options: []Option{{Value: sdl.Color{R: 1, G: 2, B: 3, A: 255}, Type: OptionTypeColorPicker}}},
+	}
+	h := newOLHarness(t, OptionListSettings{}, items)
+	h.press(constants.VirtualButtonA)
+	h.press(constants.VirtualButtonRight)
+	h.press(constants.VirtualButtonB)
+	h.press(constants.VirtualButtonDown)
+	h.press(constants.VirtualButtonA)
+	if h.s.picker != 1 || h.s.colorPicker.SelectedIndex != 0 {
+		t.Fatalf("picker %d index %d", h.s.picker, h.s.colorPicker.SelectedIndex)
+	}
+}
+
+func TestOptionsListPickerHidesFooter(t *testing.T) {
+	pickerY := func(footer []FooterHelpItem) (int32, int32) {
+		items := []ItemWithOptions{{Item: MenuItem{Text: "Accent"}, Options: []Option{{Type: OptionTypeColorPicker}}}}
+		h := newOLHarness(t, OptionListSettings{FooterHelpItems: footer}, items)
+		h.press(constants.VirtualButtonA)
+		return h.s.colorPicker.Y, h.s.colorPicker.Size
+	}
+	y1, s1 := pickerY([]FooterHelpItem{{ButtonName: "B", HelpText: "Back"}})
+	y2, s2 := pickerY(nil)
+	if y1 != y2 || s1 != s2 {
+		t.Fatalf("with footer y %d size %d, without y %d size %d", y1, s1, y2, s2)
+	}
+}
