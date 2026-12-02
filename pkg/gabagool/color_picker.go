@@ -2,8 +2,11 @@ package gabagool
 
 import (
 	"math"
+	"time"
 
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
@@ -23,17 +26,6 @@ type ColorPicker struct {
 }
 
 func NewHexColorPicker(window *internal.Window) *ColorPicker {
-	// Center on screen
-	x := window.GetWidth() / 2
-	y := window.GetHeight() / 2
-	size := int32(math.Min(float64(window.GetWidth()), float64(window.GetHeight())) * 0.8) // 80% of screen
-
-	// Define grid dimensions
-	gridRows := int32(5)
-	gridCols := int32(5)
-	cellSize := size / (int32(math.Max(float64(gridRows), float64(gridCols))) + 1)
-	cellPadding := int32(4)
-
 	// Initialize with 25 bold, highly distinguishable colors
 	colors := []sdl.Color{
 		// Row 1: Primary colors and variants
@@ -72,157 +64,94 @@ func NewHexColorPicker(window *internal.Window) *ColorPicker {
 		{R: 0, G: 0, B: 0, A: 255},       // Black
 	}
 
-	return &ColorPicker{
-		X:               x,
-		Y:               y,
-		Size:            size,
-		CellSize:        cellSize,
-		CellPadding:     cellPadding,
-		GridRows:        gridRows,
-		GridCols:        gridCols,
-		SelectedIndex:   0,
-		Visible:         true,
-		Colors:          colors,
-		OnColorSelected: nil,
-		StatusBar:       DefaultStatusBarOptions(),
+	p := &ColorPicker{
+		CellPadding:   4,
+		GridRows:      5,
+		GridCols:      5,
+		SelectedIndex: 0,
+		Visible:       true,
+		Colors:        colors,
+		StatusBar:     DefaultStatusBarOptions(),
 	}
+	if window != nil {
+		p.Layout(sdl.FRect{W: float32(window.GetWidth()), H: float32(window.GetHeight())})
+	}
+	return p
 }
 
-func (h *ColorPicker) draw(renderer *sdl.Renderer) {
-	if !h.Visible {
+func (h *ColorPicker) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
+
+func (h *ColorPicker) Layout(r sdl.FRect) {
+	h.Size = int32(math.Round(0.8 * float64(min(r.W, r.H))))
+	h.CellSize = h.Size / (max(h.GridRows, h.GridCols) + 1)
+	h.X = int32(math.Round(float64(r.X + r.W/2)))
+	h.Y = int32(math.Round(float64(r.Y + r.H/2)))
+}
+
+func (h *ColorPicker) Update(dt time.Duration) {}
+
+func pickerRect(x, y, w, h int32) sdl.FRect {
+	return sdl.FRect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
+}
+
+func (h *ColorPicker) Draw(d *ui.Drawer) {
+	if !h.Visible || h.GridCols <= 0 {
 		return
 	}
+	step := h.CellSize + h.CellPadding
+	startX := h.X - (h.GridCols*step)/2
+	startY := h.Y - (h.GridRows*step)/2
 
-	startX := h.X - (h.GridCols*(h.CellSize+h.CellPadding))/2
-	startY := h.Y - (h.GridRows*(h.CellSize+h.CellPadding))/2
+	bgX, bgY := startX-h.CellPadding, startY-h.CellPadding
+	bgW, bgH := h.GridCols*step+h.CellPadding, h.GridRows*step+h.CellPadding
+	d.FillRect(pickerRect(bgX, bgY, bgW, bgH), sdl.Color{R: 255, G: 255, B: 255, A: 255})
 
-	bgRect := sdl.Rect{
-		X: startX - h.CellPadding,
-		Y: startY - h.CellPadding,
-		W: h.GridCols*(h.CellSize+h.CellPadding) + h.CellPadding,
-		H: h.GridRows*(h.CellSize+h.CellPadding) + h.CellPadding,
-	}
-	renderer.SetDrawColor(
-		255,
-		255,
-		255,
-		255,
-	)
-	renderer.FillRect(&bgRect)
+	accent := internal.GetTheme().AccentColor
+	bx, by, bw, bh := bgX-2, bgY-2, bgW+4, bgH+4
+	d.FillRect(pickerRect(bx, by, bw, 1), accent)
+	d.FillRect(pickerRect(bx, by+bh-1, bw, 1), accent)
+	d.FillRect(pickerRect(bx, by, 1, bh), accent)
+	d.FillRect(pickerRect(bx+bw-1, by, 1, bh), accent)
 
-	borderRect := sdl.Rect{
-		X: bgRect.X - 2,
-		Y: bgRect.Y - 2,
-		W: bgRect.W + 4,
-		H: bgRect.H + 4,
-	}
-	renderer.SetDrawColor(
-		internal.GetTheme().AccentColor.R,
-		internal.GetTheme().AccentColor.G,
-		internal.GetTheme().AccentColor.B,
-		internal.GetTheme().AccentColor.A,
-	)
-	renderer.DrawRect(&borderRect)
-
-	for i := 0; i < len(h.Colors); i++ {
+	for i, color := range h.Colors {
 		if i >= int(h.GridRows*h.GridCols) {
 			break
 		}
-
-		row := int32(i) / h.GridCols
-		col := int32(i) % h.GridCols
-
-		cellX := startX + col*(h.CellSize+h.CellPadding)
-		cellY := startY + row*(h.CellSize+h.CellPadding)
-
-		cellRect := sdl.Rect{
-			X: cellX,
-			Y: cellY,
-			W: h.CellSize,
-			H: h.CellSize,
-		}
-
-		color := h.Colors[i]
-		renderer.SetDrawColor(color.R, color.G, color.B, color.A)
-		renderer.FillRect(&cellRect)
-
+		cellX := startX + int32(i)%h.GridCols*step
+		cellY := startY + int32(i)/h.GridCols*step
 		if i == h.SelectedIndex {
-			highlightRect := sdl.Rect{
-				X: cellX - 3,
-				Y: cellY - 3,
-				W: h.CellSize + 6,
-				H: h.CellSize + 6,
-			}
-
-			renderer.SetDrawColor(0, 0, 0, 255)
-			renderer.FillRect(&highlightRect)
-
-			cellRect := sdl.Rect{
-				X: cellX,
-				Y: cellY,
-				W: h.CellSize,
-				H: h.CellSize,
-			}
-
-			color := h.Colors[i]
-			renderer.SetDrawColor(color.R, color.G, color.B, color.A)
-			renderer.FillRect(&cellRect)
-		} else {
-			cellRect := sdl.Rect{
-				X: cellX,
-				Y: cellY,
-				W: h.CellSize,
-				H: h.CellSize,
-			}
-
-			color := h.Colors[i]
-			renderer.SetDrawColor(color.R, color.G, color.B, color.A)
-			renderer.FillRect(&cellRect)
+			d.FillRect(pickerRect(cellX-3, cellY-3, h.CellSize+6, h.CellSize+6), sdl.Color{A: 255})
 		}
+		d.FillRect(pickerRect(cellX, cellY, h.CellSize, h.CellSize), color)
 	}
-
-	renderStatusBar(renderer, internal.Fonts.SmallFont, h.StatusBar, internal.UniformPadding(20))
 }
 
-func (h *ColorPicker) handleKeyPress(key sdl.Keycode) bool {
-	switch key {
-	case sdl.K_RIGHT, sdl.K_d:
-		h.SelectedIndex = (h.SelectedIndex + 1) % len(h.Colors)
-		return true
-
-	case sdl.K_LEFT, sdl.K_a:
-		h.SelectedIndex = (h.SelectedIndex - 1 + len(h.Colors)) % len(h.Colors)
-		return true
-
-	case sdl.K_UP, sdl.K_w:
-		if h.SelectedIndex >= int(h.GridCols) {
-			h.SelectedIndex -= int(h.GridCols)
-		} else {
-			lastRowStart := ((len(h.Colors) - 1) / int(h.GridCols)) * int(h.GridCols)
-			h.SelectedIndex = int(math.Min(float64(lastRowStart+h.SelectedIndex), float64(len(h.Colors)-1)))
-		}
-		return true
-
-	case sdl.K_DOWN, sdl.K_s:
-		if h.SelectedIndex+int(h.GridCols) < len(h.Colors) {
-			h.SelectedIndex += int(h.GridCols)
-		} else {
-			h.SelectedIndex = h.SelectedIndex % int(h.GridCols)
-		}
-		return true
-
-	case sdl.K_RETURN, sdl.K_SPACE:
-		if h.OnColorSelected != nil {
-			h.OnColorSelected(h.Colors[h.SelectedIndex])
-		}
-		return true
+func (h *ColorPicker) HandleInput(ev ui.Event) bool {
+	if !ev.Pressed || ev.Repeat || len(h.Colors) == 0 || h.GridCols <= 0 {
+		return false
 	}
-
-	return false
-}
-
-func (h *ColorPicker) setVisible(visible bool) {
-	h.Visible = visible
+	n, cols := len(h.Colors), int(h.GridCols)
+	switch ev.Button {
+	case constants.VirtualButtonRight:
+		h.SelectedIndex = (h.SelectedIndex + 1) % n
+	case constants.VirtualButtonLeft:
+		h.SelectedIndex = (h.SelectedIndex - 1 + n) % n
+	case constants.VirtualButtonUp:
+		if h.SelectedIndex >= cols {
+			h.SelectedIndex -= cols
+		} else {
+			h.SelectedIndex = min((n-1)/cols*cols+h.SelectedIndex, n-1)
+		}
+	case constants.VirtualButtonDown:
+		if h.SelectedIndex+cols < n {
+			h.SelectedIndex += cols
+		} else {
+			h.SelectedIndex %= cols
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 func (h *ColorPicker) getSelectedColor() sdl.Color {
@@ -232,6 +161,11 @@ func (h *ColorPicker) getSelectedColor() sdl.Color {
 	return sdl.Color{R: 255, G: 255, B: 255, A: 255}
 }
 
-func (h *ColorPicker) setOnColorSelected(callback func(sdl.Color)) {
-	h.OnColorSelected = callback
+func (h *ColorPicker) selectColor(c sdl.Color) {
+	for i, pc := range h.Colors {
+		if pc.R == c.R && pc.G == c.G && pc.B == c.B {
+			h.SelectedIndex = i
+			return
+		}
+	}
 }

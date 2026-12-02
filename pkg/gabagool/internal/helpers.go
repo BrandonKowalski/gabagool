@@ -2,22 +2,12 @@ package internal
 
 import (
 	"strings"
-	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/veandco/go-sdl2/gfx"
 	"github.com/veandco/go-sdl2/sdl"
 	"github.com/veandco/go-sdl2/ttf"
 )
-
-type TextScrollData struct {
-	NeedsScrolling      bool
-	ScrollOffset        int32
-	TextWidth           int32
-	ContainerWidth      int32
-	Direction           int
-	LastDirectionChange *time.Time
-}
 
 // wrapTextToLines splits text into rendered lines, wrapping on word
 // boundaries so no line exceeds maxWidth. Explicit newlines are preserved as
