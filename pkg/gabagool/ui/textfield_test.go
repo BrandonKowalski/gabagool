@@ -123,3 +123,42 @@ func TestTextFieldDrawsAndFreesTexture(t *testing.T) {
 		t.Fatal("texture not freed")
 	}
 }
+
+func TestTextFieldDoesNotRetryAFailedRender(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 320, 80)
+	f := NewTextField(internal.LoadTestFont(18), "\x00")
+	f.Layout(sdl.FRect{X: 10, Y: 10, W: 300, H: 50})
+	f.Draw(d)
+	if f.tex != nil {
+		t.Skip("renderer rendered the text")
+	}
+	if f.renders != 1 {
+		t.Fatalf("first frame rendered %d times", f.renders)
+	}
+	f.Draw(d)
+	f.Draw(d)
+	if f.renders != 1 {
+		t.Fatalf("failed render retried, %d attempts", f.renders)
+	}
+	f.Backspace()
+	f.Insert("x")
+	f.Draw(d)
+	if f.tex == nil || f.renders != 2 {
+		t.Fatalf("text change did not retry, %d attempts", f.renders)
+	}
+	f.Close()
+}
+
+func TestTextFieldCloseTwice(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 320, 80)
+	f := NewTextField(internal.LoadTestFont(18), "Hello")
+	f.Layout(sdl.FRect{X: 10, Y: 10, W: 300, H: 50})
+	f.Draw(d)
+	f.Close()
+	f.Close()
+	if f.tex != nil {
+		t.Fatal("texture kept")
+	}
+}

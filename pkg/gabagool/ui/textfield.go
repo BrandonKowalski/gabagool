@@ -30,6 +30,7 @@ type TextField struct {
 	texText string
 	texFont *ttf.Font
 	texCol  sdl.Color
+	renders int
 }
 
 func NewTextField(font *ttf.Font, text string) *TextField {
@@ -173,7 +174,7 @@ func (f *TextField) cursorRect() sdl.FRect {
 
 func (f *TextField) sync(d *Drawer, col sdl.Color) {
 	text := string(f.text)
-	if f.tex != nil && f.texText == text && f.texFont == f.Font && f.texCol == col {
+	if f.texText == text && f.texFont == f.Font && f.texCol == col {
 		return
 	}
 	f.release()
@@ -181,6 +182,7 @@ func (f *TextField) sync(d *Drawer, col sdl.Color) {
 	if f.Font == nil || text == "" {
 		return
 	}
+	f.renders++
 	surface, err := f.Font.RenderUTF8Blended(text, col)
 	if err != nil || surface == nil {
 		return

@@ -543,3 +543,9 @@ func TestKeyboardPresetsKeepShortcuts(t *testing.T) {
 		}
 	})
 }
+
+func TestKeyboardScreenCloseTwice(t *testing.T) {
+	h := newKbScreen(t, "Hello", KeyboardLayoutGeneral, nil)
+	h.s.Close()
+	h.s.Close()
+}

@@ -112,6 +112,11 @@ func (s *KeyboardScreen) Tick(dt time.Duration) Outcome {
 	return Outcome{}
 }
 
+func (s *KeyboardScreen) Close() {
+	s.Field.Close()
+	s.Keyboard.Close()
+}
+
 func (s *KeyboardScreen) Result() (*KeyboardResult, error) {
 	if !s.confirmed {
 		return nil, ErrCancelled

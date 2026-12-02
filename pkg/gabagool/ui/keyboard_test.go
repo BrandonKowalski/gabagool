@@ -457,3 +457,92 @@ func TestKeyboardDrawsAndFreesLabels(t *testing.T) {
 		t.Errorf("close kept %d textures", len(k.labels))
 	}
 }
+
+func TestKeyboardTieInNavigationDistanceGoesLeft(t *testing.T) {
+	k, _ := laidOutKeyboard(t, keyboardCase{layout: KeyboardLayoutGeneral}, 1024, 768)
+	row := k.rows[1]
+	for c := range row {
+		row[c].rect = sdl.Rect{X: 1000 + int32(c)*100, W: 50, H: 10}
+	}
+	row[2].rect = sdl.Rect{X: 0, W: 10, H: 10}
+	row[4].rect = sdl.Rect{X: 30, W: 10, H: 10}
+	k.selRow, k.selCol = 0, 0
+	k.anchorSet, k.anchorX = true, 20
+	pressKey(k, constants.VirtualButtonDown)
+	if k.selRow != 1 || k.selCol != 2 {
+		t.Errorf("tie went to row %d column %d, want row 1 column 2", k.selRow, k.selCol)
+	}
+}
+
+func TestKeyboardRightmostFlexKeyGetsTheRemainder(t *testing.T) {
+	sawRemainder := false
+	for _, size := range keyboardSizes {
+		for _, n := range []int{3, 4, 5, 7, 10} {
+			k, _ := laidOutKeyboard(t, keyboardCase{layout: KeyboardLayoutURL, shortcuts: testShortcuts(n)}, size[0], size[1])
+			for r, row := range k.rows {
+				var flex []*key
+				for _, kk := range row {
+					if kk.flex {
+						flex = append(flex, kk)
+					}
+				}
+				if len(flex) < 2 {
+					continue
+				}
+				first, last := flex[0], flex[len(flex)-1]
+				for _, kk := range flex[1 : len(flex)-1] {
+					if kk.rect.W != first.rect.W {
+						t.Errorf("%dx%d n=%d row %d: middle flex key width %d, first %d", size[0], size[1], n, r, kk.rect.W, first.rect.W)
+					}
+				}
+				if last.rect.W < first.rect.W {
+					t.Errorf("%dx%d n=%d row %d: last flex key %d narrower than first %d", size[0], size[1], n, r, last.rect.W, first.rect.W)
+				}
+				if last.rect.W > first.rect.W {
+					sawRemainder = true
+				}
+			}
+		}
+	}
+	if !sawRemainder {
+		t.Fatal("no size produced a flex remainder")
+	}
+}
+
+func TestKeyboardKeyHeightIsCapped(t *testing.T) {
+	useScaledTokens(t, 1024)
+	k := NewKeyboard(KeyboardLayoutGeneral, nil)
+	k.Layout(sdl.FRect{X: 0, Y: 0, W: 1000, H: 5000})
+	c := int32(k.cols)
+	u := (1000 - (c-1)*int32(T().SpaceS)) / c
+	want := u * 7 / 5
+	for r, row := range k.rows {
+		for _, kk := range row {
+			if kk.rect.H != want {
+				t.Fatalf("row %d key height %d, want %d", r, kk.rect.H, want)
+			}
+		}
+	}
+}
+
+func TestKeyboardAndFieldCloseTwiceReleaseTextures(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 640, 480)
+	k, _ := laidOutKeyboard(t, keyboardCase{layout: KeyboardLayoutGeneral}, 640, 480)
+	k.Font = internal.LoadTestFont(18)
+	k.GlyphFont = internal.LoadTestFont(24)
+	f := NewTextField(internal.LoadTestFont(18), "Hello")
+	f.Layout(sdl.FRect{X: 10, Y: 10, W: 300, H: 50})
+	k.Draw(d)
+	f.Draw(d)
+	if len(k.labels) == 0 || f.tex == nil {
+		t.Fatal("nothing to release")
+	}
+	for range 2 {
+		f.Close()
+		k.Close()
+		if len(k.labels) != 0 || f.tex != nil {
+			t.Fatalf("textures kept: %d labels, field texture %v", len(k.labels), f.tex)
+		}
+	}
+}

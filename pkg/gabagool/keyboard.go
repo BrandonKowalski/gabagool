@@ -79,9 +79,8 @@ func urlKeyboardScreen(initialText, helpExitText string, config ...URLKeyboardCo
 }
 
 func runKeyboardScreen(s *KeyboardScreen) (*KeyboardResult, error) {
+	defer s.Close()
 	err := Run(s)
-	s.Field.Close()
-	s.Keyboard.Close()
 	if errors.Is(err, ErrQuit) {
 		return nil, ErrCancelled
 	}

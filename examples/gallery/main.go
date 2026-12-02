@@ -43,12 +43,11 @@ func runKeyboard(name string) bool {
 		_, err = gaba.Keyboard("123", "Close", gaba.KeyboardLayoutNumeric)
 	case "kb-general-symbols":
 		s := gaba.NewKeyboardScreen("Hello", "Close", gaba.KeyboardLayoutGeneral, nil)
+		defer s.Close()
 		s.Keyboard.ToggleSymbols()
 		if err := gaba.Run(s); err != nil && err != gaba.ErrQuit {
 			fmt.Fprintln(os.Stderr, err)
 		}
-		s.Field.Close()
-		s.Keyboard.Close()
 		return true
 	default:
 		return false
