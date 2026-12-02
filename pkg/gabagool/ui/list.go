@@ -64,22 +64,34 @@ func (l *List) OnSelect(fn func(i int, item *MenuItem)) {
 }
 
 func (l *List) RowPitch() float32 {
-	return T().RowHeight + l.ItemSpacing
+	return T().RowHeight + px(l.ItemSpacing)
 }
 
 func (l *List) pillRect() sdl.FRect {
 	if len(l.State.Items) == 0 {
 		return sdl.FRect{}
 	}
-	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + l.pillY - l.offset, W: l.pillW, H: T().RowHeight}
+	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + px(l.pillY) - l.drawOffset(), W: px(l.pillW), H: T().RowHeight}
 }
 
 func (l *List) scrollOffset() float32 {
 	return l.offset
 }
 
+func (l *List) drawOffset() float32 {
+	return px(l.offset)
+}
+
+func (l *List) rowTop(i int) float32 {
+	return l.rect.Y + float32(i)*l.RowPitch() - l.drawOffset()
+}
+
+func (l *List) rowTextRect(x, top float32, w, h int32) sdl.FRect {
+	return sdl.FRect{X: px(x), Y: top + px((T().RowHeight-float32(h))/2), W: float32(w), H: float32(h)}
+}
+
 func (l *List) maxPillW() float32 {
-	return l.rect.W * l.MaxPillFraction
+	return px(l.rect.W * l.MaxPillFraction)
 }
 
 func (l *List) maxTextW() float32 {
@@ -100,6 +112,7 @@ func (l *List) Measure(c Constraints) Size {
 }
 
 func (l *List) Layout(r sdl.FRect) {
+	r = snapRect(r)
 	pages := int(math.Floor(float64(r.H / l.RowPitch())))
 	if pages < 1 {
 		pages = 1
@@ -266,15 +279,15 @@ func (l *List) drawRows(d *Drawer) {
 	renderer := internal.RendererOf(d)
 	pitch := l.RowPitch()
 
-	if l.pillW > 0 {
-		fillRounded(d, l.pillRect(), t.PillRadius, theme.HighlightColor)
+	if pill := l.pillRect(); pill.W > 0 {
+		fillRounded(d, pill, t.PillRadius, theme.HighlightColor)
 	}
 
 	textX := l.rect.X + t.TextPaddingX
 	textW := l.maxTextW()
 	bottom := l.rect.Y + l.rect.H
-	for i := max(0, int(math.Floor(float64(l.offset/pitch)))); i < len(s.Items); i++ {
-		y := l.rect.Y + float32(i)*pitch - l.offset
+	for i := max(0, int(math.Floor(float64(l.drawOffset()/pitch)))); i < len(s.Items); i++ {
+		y := l.rowTop(i)
 		if y >= bottom {
 			break
 		}
@@ -287,7 +300,7 @@ func (l *List) drawRows(d *Drawer) {
 		if tex == nil {
 			continue
 		}
-		d.Copy(tex, nil, sdl.FRect{X: textX, Y: y + (t.RowHeight-float32(h))/2, W: float32(w), H: float32(h)})
+		d.Copy(tex, nil, l.rowTextRect(textX, y, w, h))
 	}
 }
 
@@ -297,7 +310,7 @@ func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color
 	if !scrolling {
 		tex, w, h := internal.RenderTextCached(renderer, l.Font, shown, color)
 		if tex != nil {
-			d.Copy(tex, nil, sdl.FRect{X: x, Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
+			d.Copy(tex, nil, l.rowTextRect(x, y, w, h))
 		}
 		return
 	}
@@ -306,7 +319,7 @@ func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color
 		return
 	}
 	d.PushClip(sdl.FRect{X: x, Y: y, W: boxW, H: rowH})
-	d.Copy(tex, nil, sdl.FRect{X: x - l.marquee.Offset(), Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
+	d.Copy(tex, nil, l.rowTextRect(x-px(l.marquee.Offset()), y, w, h))
 	d.PopClip()
 }
 
@@ -318,7 +331,7 @@ func (l *List) drawEmpty(d *Drawer) {
 	normalized := strings.ReplaceAll(strings.ReplaceAll(l.EmptyMessage, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(normalized, "\n")
 	lineH := float32(l.Font.Height())
-	top := l.rect.Y + (l.rect.H-float32(len(lines))*lineH)/2
+	top := l.rect.Y + px((l.rect.H-float32(len(lines))*lineH)/2)
 	for i, line := range lines {
 		if line == "" {
 			continue
@@ -328,8 +341,8 @@ func (l *List) drawEmpty(d *Drawer) {
 			continue
 		}
 		d.Copy(tex, nil, sdl.FRect{
-			X: l.rect.X + (l.rect.W-float32(w))/2,
-			Y: top + float32(i)*lineH + (lineH-float32(h))/2,
+			X: l.rect.X + px((l.rect.W-float32(w))/2),
+			Y: top + float32(i)*lineH + px((lineH-float32(h))/2),
 			W: float32(w),
 			H: float32(h),
 		})

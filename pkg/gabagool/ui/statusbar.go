@@ -149,7 +149,7 @@ func (s *StatusBar) Measure(c Constraints) Size {
 	return Size{W: g.pillW, H: g.pillH}
 }
 
-func (s *StatusBar) Layout(r sdl.FRect) { s.rect = r }
+func (s *StatusBar) Layout(r sdl.FRect) { s.rect = snapRect(r) }
 
 func (s *StatusBar) Update(dt time.Duration) {}
 
@@ -170,7 +170,7 @@ func (s *StatusBar) Draw(d *Drawer) {
 	for i, text := range g.texts {
 		tex, w, h := internal.RenderTextCached(renderer, font, text, theme.HintColor)
 		if tex != nil {
-			d.Copy(tex, nil, sdl.FRect{X: x, Y: pill.Y + g.padY + (g.contentH-float32(h))/2, W: float32(w), H: float32(h)})
+			d.Copy(tex, nil, sdl.FRect{X: x, Y: pill.Y + g.padY + px((g.contentH-float32(h))/2), W: float32(w), H: float32(h)})
 		}
 		x += g.widths[i] + g.gap
 	}

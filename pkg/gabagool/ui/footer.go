@@ -170,7 +170,7 @@ func (f *Footer) Measure(c Constraints) Size {
 	return Size{W: w, H: h}
 }
 
-func (f *Footer) Layout(r sdl.FRect) { f.rect = r }
+func (f *Footer) Layout(r sdl.FRect) { f.rect = snapRect(r) }
 
 func (f *Footer) Update(dt time.Duration) {}
 
@@ -195,7 +195,7 @@ func (f *Footer) Draw(d *Drawer) {
 	if len(leftItems) > 0 {
 		x := r.X
 		if len(items) == 1 && f.CenterSingle {
-			x = r.X + (r.W-g.groupWidth(leftItems))/2
+			x = r.X + px((r.W-g.groupWidth(leftItems))/2)
 		}
 		f.drawGroup(d, font, leftItems, g, x, r.Y, r.H)
 	}
@@ -216,11 +216,11 @@ func (f *Footer) drawGroup(d *Drawer, font *ttf.Font, items []footerItem, g foot
 		innerW := g.innerWidth(it.buttonW)
 		fillRounded(d, sdl.FRect{X: cx, Y: y + g.margin, W: innerW, H: g.innerH}, g.innerH/2, theme.HighlightColor)
 		if tex, w, th := internal.RenderTextCached(renderer, font, it.button, theme.ButtonLabelColor); tex != nil {
-			d.Copy(tex, nil, sdl.FRect{X: cx + (innerW-float32(w))/2, Y: y + g.margin + (g.innerH-float32(th))/2, W: float32(w), H: float32(th)})
+			d.Copy(tex, nil, sdl.FRect{X: cx + px((innerW-float32(w))/2), Y: y + g.margin + px((g.innerH-float32(th))/2), W: float32(w), H: float32(th)})
 		}
 		cx += innerW + g.gap
 		if tex, w, th := internal.RenderTextCached(renderer, font, it.help, theme.HintColor); tex != nil {
-			d.Copy(tex, nil, sdl.FRect{X: cx, Y: y + (h-float32(th))/2, W: float32(w), H: float32(th)})
+			d.Copy(tex, nil, sdl.FRect{X: cx, Y: y + px((h-float32(th))/2), W: float32(w), H: float32(th)})
 		}
 		cx += it.helpW
 	}

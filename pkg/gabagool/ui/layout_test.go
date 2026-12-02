@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -103,4 +104,77 @@ func TestSplitWithNilRightGivesLeftFullWidth(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	s.Update(0)
+}
+
+func whole(v float32) bool {
+	return v == float32(math.Trunc(float64(v)))
+}
+
+func wholeRect(r sdl.FRect) bool {
+	return whole(r.X) && whole(r.Y) && whole(r.W) && whole(r.H)
+}
+
+var fractionalParent = sdl.FRect{X: 12.5, Y: 7.25, W: 615.375, H: 333.6}
+
+func TestColumnTilesFractionalRectWithWholePixels(t *testing.T) {
+	a := &fixed{size: Size{W: 10, H: 20.4}}
+	b := &fixed{}
+	c := &fixed{}
+	d := &fixed{size: Size{W: 10, H: 17.7}}
+	Column(0, a, Grow(b), Grow(c), d).Layout(fractionalParent)
+	kids := []*fixed{a, b, c, d}
+	top := float32(math.Round(float64(fractionalParent.Y)))
+	bottom := float32(math.Round(float64(fractionalParent.Y + fractionalParent.H)))
+	edge := top
+	for i, k := range kids {
+		if !wholeRect(k.got) || k.got.Y != edge {
+			t.Fatalf("child %d %+v edge %v", i, k.got, edge)
+		}
+		edge = k.got.Y + k.got.H
+	}
+	if edge != bottom {
+		t.Fatalf("ends at %v want %v", edge, bottom)
+	}
+}
+
+func TestRowTilesFractionalRectWithWholePixels(t *testing.T) {
+	a := &fixed{size: Size{W: 33.3, H: 10}}
+	b := &fixed{}
+	c := &fixed{}
+	d := &fixed{}
+	Row(0, a, Grow(b), Grow(c), Grow(d)).Layout(fractionalParent)
+	kids := []*fixed{a, b, c, d}
+	left := float32(math.Round(float64(fractionalParent.X)))
+	right := float32(math.Round(float64(fractionalParent.X + fractionalParent.W)))
+	edge := left
+	for i, k := range kids {
+		if !wholeRect(k.got) || k.got.X != edge {
+			t.Fatalf("child %d %+v edge %v", i, k.got, edge)
+		}
+		edge = k.got.X + k.got.W
+	}
+	if edge != right {
+		t.Fatalf("ends at %v want %v", edge, right)
+	}
+}
+
+func TestSplitTilesFractionalRectWithWholePixels(t *testing.T) {
+	l := &fixed{}
+	r := &fixed{}
+	Split(l, r, 1.0/3).Layout(fractionalParent)
+	if !wholeRect(l.got) || !wholeRect(r.got) {
+		t.Fatalf("%+v %+v", l.got, r.got)
+	}
+	if l.got.X+l.got.W != r.got.X || r.got.X+r.got.W != float32(math.Round(float64(fractionalParent.X+fractionalParent.W))) {
+		t.Fatalf("%+v %+v", l.got, r.got)
+	}
+}
+
+func TestInsetAndLayersGiveWholePixels(t *testing.T) {
+	a := &fixed{}
+	b := &fixed{}
+	Layers(Inset(Insets{Top: 1.5, Right: 2.25, Bottom: 3.5, Left: 4.75}, a), b).Layout(fractionalParent)
+	if !wholeRect(a.got) || !wholeRect(b.got) {
+		t.Fatalf("%+v %+v", a.got, b.got)
+	}
 }

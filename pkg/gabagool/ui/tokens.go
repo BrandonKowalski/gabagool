@@ -1,6 +1,9 @@
 package ui
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 type Tokens struct {
 	ScreenMargin   float32
@@ -40,19 +43,24 @@ func DefaultTokens() Tokens {
 	}
 }
 
+func scaleSize(v, f float32) float32 {
+	if v == 0 {
+		return 0
+	}
+	r := float32(math.Round(float64(v * f)))
+	if r == 0 {
+		return 1
+	}
+	return r
+}
+
 func (t Tokens) Scaled(f float32) Tokens {
-	t.ScreenMargin *= f
-	t.SpaceXS *= f
-	t.SpaceS *= f
-	t.SpaceM *= f
-	t.SpaceL *= f
-	t.SpaceXL *= f
-	t.RowHeight *= f
-	t.PillPaddingX *= f
-	t.TextPaddingX *= f
-	t.FooterGap *= f
-	t.FooterHeight *= f
-	t.PillRadius *= f
+	for _, p := range []*float32{
+		&t.ScreenMargin, &t.SpaceXS, &t.SpaceS, &t.SpaceM, &t.SpaceL, &t.SpaceXL,
+		&t.RowHeight, &t.PillPaddingX, &t.TextPaddingX, &t.FooterGap, &t.FooterHeight, &t.PillRadius,
+	} {
+		*p = scaleSize(*p, f)
+	}
 	t.MarqueeSpeed *= f
 	return t
 }

@@ -1,10 +1,27 @@
 package ui
 
 import (
+	"math"
 	"time"
 
 	"github.com/veandco/go-sdl2/sdl"
 )
+
+func px(v float32) float32 {
+	if v == Unbounded {
+		return v
+	}
+	return float32(math.Round(float64(v)))
+}
+
+func spanRect(x0, y0, x1, y1 float32) sdl.FRect {
+	x0, y0, x1, y1 = px(x0), px(y0), px(x1), px(y1)
+	return sdl.FRect{X: x0, Y: y0, W: max(x1-x0, 0), H: max(y1-y0, 0)}
+}
+
+func snapRect(r sdl.FRect) sdl.FRect {
+	return spanRect(r.X, r.Y, r.X+r.W, r.Y+r.H)
+}
 
 type Insets struct{ Top, Right, Bottom, Left float32 }
 
@@ -67,6 +84,7 @@ func (s *Stack) Layout(r sdl.FRect) {
 	if n == 0 {
 		return
 	}
+	r = snapRect(r)
 	avail := r.H
 	cc := Constraints{MaxW: r.W, MaxH: Unbounded}
 	if s.horizontal {
@@ -97,17 +115,21 @@ func (s *Stack) Layout(r sdl.FRect) {
 			}
 		}
 	}
-	pos := r.X
+	pos, limit := r.X, r.X+r.W
 	if !s.horizontal {
-		pos = r.Y
+		pos, limit = r.Y, r.Y+r.H
 	}
 	for i, ch := range s.children {
-		if s.horizontal {
-			ch.Layout(sdl.FRect{X: pos, Y: r.Y, W: sizes[i], H: r.H})
-		} else {
-			ch.Layout(sdl.FRect{X: r.X, Y: pos, W: r.W, H: sizes[i]})
+		end := pos + sizes[i]
+		if i == n-1 && isGrown(ch) {
+			end = max(end, limit)
 		}
-		pos += sizes[i] + s.gap
+		if s.horizontal {
+			ch.Layout(spanRect(pos, r.Y, end, r.Y+r.H))
+		} else {
+			ch.Layout(spanRect(r.X, pos, r.X+r.W, end))
+		}
+		pos = end + s.gap
 	}
 }
 
@@ -150,9 +172,10 @@ func (s *SplitBox) Layout(r sdl.FRect) {
 		s.left.Layout(r)
 		return
 	}
-	rw := r.W * s.rightFraction
-	s.left.Layout(sdl.FRect{X: r.X, Y: r.Y, W: r.W - rw, H: r.H})
-	s.right.Layout(sdl.FRect{X: r.X + r.W - rw, Y: r.Y, W: rw, H: r.H})
+	r = snapRect(r)
+	edge := r.X + r.W - r.W*s.rightFraction
+	s.left.Layout(spanRect(r.X, r.Y, edge, r.Y+r.H))
+	s.right.Layout(spanRect(edge, r.Y, r.X+r.W, r.Y+r.H))
 }
 
 func (s *SplitBox) Update(dt time.Duration) {
@@ -193,12 +216,9 @@ func (b *InsetBox) Measure(c Constraints) Size {
 }
 
 func (b *InsetBox) Layout(r sdl.FRect) {
-	b.child.Layout(sdl.FRect{
-		X: r.X + b.p.Left,
-		Y: r.Y + b.p.Top,
-		W: max(r.W-b.p.Left-b.p.Right, 0),
-		H: max(r.H-b.p.Top-b.p.Bottom, 0),
-	})
+	r = snapRect(r)
+	x0, y0 := r.X+b.p.Left, r.Y+b.p.Top
+	b.child.Layout(spanRect(x0, y0, max(r.X+r.W-b.p.Right, x0), max(r.Y+r.H-b.p.Bottom, y0)))
 }
 
 func (b *InsetBox) Update(dt time.Duration) { b.child.Update(dt) }
@@ -224,6 +244,7 @@ func (l *LayerBox) Measure(c Constraints) Size {
 }
 
 func (l *LayerBox) Layout(r sdl.FRect) {
+	r = snapRect(r)
 	for _, ch := range l.children {
 		ch.Layout(r)
 	}

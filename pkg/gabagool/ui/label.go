@@ -55,7 +55,7 @@ func (l *Label) Measure(c Constraints) Size {
 }
 
 func (l *Label) Layout(r sdl.FRect) {
-	l.rect = r
+	l.rect = snapRect(r)
 	l.sync()
 }
 
@@ -100,8 +100,8 @@ func (l *Label) Draw(d *Drawer) {
 		}
 		d.PushClip(l.rect)
 		d.Copy(tex, nil, sdl.FRect{
-			X: l.rect.X - l.marquee.Offset(),
-			Y: l.rect.Y + (l.rect.H-float32(h))/2,
+			X: l.rect.X - px(l.marquee.Offset()),
+			Y: l.rect.Y + px((l.rect.H-float32(h))/2),
 			W: float32(w),
 			H: float32(h),
 		})
@@ -115,9 +115,9 @@ func (l *Label) Draw(d *Drawer) {
 	x := l.rect.X
 	switch l.Align {
 	case constants.TextAlignCenter:
-		x += (l.rect.W - float32(w)) / 2
+		x += px((l.rect.W - float32(w)) / 2)
 	case constants.TextAlignRight:
 		x += l.rect.W - float32(w)
 	}
-	d.Copy(tex, nil, sdl.FRect{X: x, Y: l.rect.Y + (l.rect.H-float32(h))/2, W: float32(w), H: float32(h)})
+	d.Copy(tex, nil, sdl.FRect{X: x, Y: l.rect.Y + px((l.rect.H-float32(h))/2), W: float32(w), H: float32(h)})
 }

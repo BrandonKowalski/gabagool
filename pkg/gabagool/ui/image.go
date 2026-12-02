@@ -24,7 +24,7 @@ func (i *Image) Measure(c Constraints) Size {
 	return s
 }
 
-func (i *Image) Layout(r sdl.FRect) { i.rect = r }
+func (i *Image) Layout(r sdl.FRect) { i.rect = snapRect(r) }
 
 func (i *Image) Update(dt time.Duration) {}
 
@@ -33,8 +33,8 @@ func containRect(box sdl.FRect, w, h float32) sdl.FRect {
 		return sdl.FRect{}
 	}
 	scale := min(box.W/w, box.H/h)
-	dw, dh := w*scale, h*scale
-	return sdl.FRect{X: box.X + (box.W-dw)/2, Y: box.Y + (box.H-dh)/2, W: dw, H: dh}
+	dw, dh := px(w*scale), px(h*scale)
+	return sdl.FRect{X: px(box.X + (box.W-dw)/2), Y: px(box.Y + (box.H-dh)/2), W: dw, H: dh}
 }
 
 func (i *Image) Draw(d *Drawer) {

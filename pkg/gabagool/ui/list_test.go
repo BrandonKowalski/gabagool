@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func rowY(l *List, i int) float32 {
 }
 
 func screenRowY(l *List, i int) float32 {
-	return l.rect.Y + float32(i)*l.RowPitch() - l.scrollOffset()
+	return l.rowTop(i)
 }
 
 func assertPillRidesRow(t *testing.T, l *List) {
@@ -593,5 +594,37 @@ func TestNewListLeavesMarqueeFieldsZero(t *testing.T) {
 	l := NewList(NewListState(items(1), 0, 0, false), internal.LoadTestFont(18))
 	if l.MarqueeSpeed != 0 || l.MarqueePause != 0 {
 		t.Fatalf("speed %v pause %v", l.MarqueeSpeed, l.MarqueePause)
+	}
+}
+
+func TestScrolledPillAndFocusedTextUseWholePixels(t *testing.T) {
+	old := T()
+	defer SetTokens(old)
+	SetTokens(DefaultTokens().Scaled(0.625))
+	l := newTestList(t, 30, 0)
+	l.Layout(sdl.FRect{X: 12.5, Y: 40.25, W: 400.5, H: 266.2})
+	l.Update(frame)
+	for l.State.Selected < l.State.PageSize-1 {
+		press(l, constants.VirtualButtonDown)
+	}
+	settle(l)
+	press(l, constants.VirtualButtonDown)
+	l.Update(frame)
+	if o := l.scrollOffset(); o == float32(math.Trunc(float64(o))) {
+		t.Fatalf("offset %v is not mid-animation", o)
+	}
+	pill := l.pillRect()
+	if !wholeRect(pill) {
+		t.Fatalf("pill %+v", pill)
+	}
+	sel := l.State.Selected
+	want := l.rect.Y + float32(sel)*l.RowPitch() - float32(math.Round(float64(l.scrollOffset())))
+	if pill.Y != want || l.rowTop(sel) != pill.Y {
+		t.Fatalf("pill %v row %v want %v", pill.Y, l.rowTop(sel), want)
+	}
+	_, h := sizeText(l.Font, l.State.RowText(sel))
+	text := l.rowTextRect(l.rect.X+T().TextPaddingX, l.rowTop(sel), 0, int32(h))
+	if !wholeRect(text) || text.Y != pill.Y+float32(math.Round(float64((pill.H-h)/2))) {
+		t.Fatalf("text %+v pill %+v", text, pill)
 	}
 }
