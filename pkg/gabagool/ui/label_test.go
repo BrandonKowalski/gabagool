@@ -196,13 +196,25 @@ func TestStructLiteralLabelScrollsAtThemeSpeed(t *testing.T) {
 	}
 }
 
-func TestLabelWithoutScrollStaysStillForFiveSeconds(t *testing.T) {
+func TestLabelWithoutScrollStaysStillAndEllipsized(t *testing.T) {
 	l := NewLabel("A very long label that cannot possibly fit in the box", internal.LoadTestFont(18), white)
 	l.Layout(sdl.FRect{W: 100, H: 30})
 	for i := 0; i < 5000/16; i++ {
 		l.Update(16 * time.Millisecond)
 	}
-	if l.marquee.Offset() != 0 || l.scrolling() {
-		t.Fatalf("offset %v", l.marquee.Offset())
+	if l.marquee.Offset() != 0 || l.scrolling() || !strings.HasSuffix(l.fit, "…") {
+		t.Fatalf("offset %v fit %q", l.marquee.Offset(), l.fit)
+	}
+}
+
+func TestLabelNegativeSpeedFallsBackToTheme(t *testing.T) {
+	l := NewLabel("A very long label that cannot possibly fit in the box", internal.LoadTestFont(18), white)
+	l.Scroll = true
+	l.MarqueeSpeed = -60
+	l.MarqueePause = -1
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Update(T().MarqueePause + 100*time.Millisecond)
+	if l.marquee.Offset() <= 0 {
+		t.Fatal("negative speed stopped the marquee")
 	}
 }

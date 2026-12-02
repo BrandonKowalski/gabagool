@@ -46,7 +46,7 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	}
 	title := ui.NewLabel(opts.Title, titleFont, internal.GetTheme().TextColor)
 	title.Align = opts.TitleAlign
-	title.Scroll = true
+	title.Scroll = opts.ScrollSpeed > 0
 	title.MarqueeSpeed = opts.ScrollSpeed * 60
 	title.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
 
@@ -57,10 +57,7 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	list.EmptyColor = opts.EmptyMessageColor
 	list.MarqueeSpeed = title.MarqueeSpeed
 	list.MarqueePause = title.MarqueePause
-	if opts.ScrollSpeed == 0 {
-		title.Scroll = false
-		list.MarqueeSpeed = -1
-	}
+	list.Scroll = title.Scroll
 
 	s := &ListScreen{
 		Options:   opts,

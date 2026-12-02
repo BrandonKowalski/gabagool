@@ -93,10 +93,10 @@ func marqueeDistance(t float64, d, speed float32) float32 {
 
 func marqueeTiming(speed float32, pause time.Duration) (float32, time.Duration) {
 	t := T()
-	if speed == 0 {
+	if speed <= 0 {
 		speed = t.MarqueeSpeed
 	}
-	if pause == 0 {
+	if pause <= 0 {
 		pause = t.MarqueePause
 	}
 	return speed, pause

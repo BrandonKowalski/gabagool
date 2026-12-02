@@ -522,20 +522,17 @@ func TestRepeatEventsMoveTheList(t *testing.T) {
 	}
 }
 
-func TestZeroScrollSpeedTurnsScrollingOff(t *testing.T) {
-	opts := testOptions(3)
-	opts.Title = "A very long title that cannot possibly fit in a small window at all"
-	opts.Items[0].Text = "A very long first row that cannot possibly fit in a small window at all either"
-	opts.ScrollSpeed = 0
-	s := newTestScreen(t, opts)
-	if s.Title.Scroll || s.List.MarqueeSpeed >= 0 {
-		t.Fatalf("title scroll %v row speed %v", s.Title.Scroll, s.List.MarqueeSpeed)
+func TestNonPositiveScrollSpeedTurnsScrollingOff(t *testing.T) {
+	for _, speed := range []float32{0, -2} {
+		opts := testOptions(3)
+		opts.ScrollSpeed = speed
+		s := newTestScreen(t, opts)
+		if s.Title.Scroll || s.List.Scroll {
+			t.Fatalf("speed %v: title scroll %v list scroll %v", speed, s.Title.Scroll, s.List.Scroll)
+		}
 	}
-	for i := 0; i < 5000/16; i++ {
-		layoutFrame(s, 320, 240)
-	}
-	pressButton(s, constants.VirtualButtonDown)
-	if s.Title.Scroll || s.List.MarqueeSpeed >= 0 {
-		t.Fatal("scrolling turned back on")
+	s := newTestScreen(t, testOptions(3))
+	if !s.Title.Scroll || !s.List.Scroll {
+		t.Fatal("default speed does not scroll")
 	}
 }

@@ -20,6 +20,7 @@ type List struct {
 	InputDelay      time.Duration
 	EmptyMessage    string
 	EmptyColor      sdl.Color
+	Scroll          bool
 	MarqueeSpeed    float32
 	MarqueePause    time.Duration
 	MaxPillFraction float32
@@ -53,6 +54,7 @@ func NewList(state *ListState, font *ttf.Font) *List {
 		Font:            font,
 		InputDelay:      constants.DefaultInputDelay,
 		EmptyColor:      sdl.Color{R: 255, G: 255, B: 255, A: 255},
+		Scroll:          true,
 		MarqueeSpeed:    t.MarqueeSpeed,
 		MarqueePause:    t.MarqueePause,
 		MaxPillFraction: 1,
@@ -209,12 +211,19 @@ func (l *List) Update(dt time.Duration) {
 		l.marqueeW = boxW
 		l.marquee.Reset(textW, boxW)
 	}
+	if !l.Scroll {
+		l.marquee.Update(dt, 0, 0)
+		return
+	}
 	speed, pause := marqueeTiming(l.MarqueeSpeed, l.MarqueePause)
 	l.marquee.Update(dt, speed, pause)
 }
 
-func (l *List) marqueeOff() bool {
-	return l.MarqueeSpeed < 0
+func (l *List) focusedText(text string, boxW float32) (string, bool) {
+	if !l.Scroll || !l.marquee.Active() {
+		return l.fitText(text, boxW), false
+	}
+	return text, true
 }
 
 func (l *List) fitText(text string, w float32) string {
@@ -285,14 +294,15 @@ func (l *List) drawRows(d *Drawer) {
 
 func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, y, boxW float32) {
 	rowH := T().RowHeight
-	if !l.marquee.Active() || l.marqueeOff() {
-		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, boxW), color)
+	shown, scrolling := l.focusedText(text, boxW)
+	if !scrolling {
+		tex, w, h := internal.RenderTextCached(renderer, l.Font, shown, color)
 		if tex != nil {
 			d.Copy(tex, nil, sdl.FRect{X: x, Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
 		}
 		return
 	}
-	tex, w, h := internal.RenderTextCached(renderer, l.Font, text, color)
+	tex, w, h := internal.RenderTextCached(renderer, l.Font, shown, color)
 	if tex == nil {
 		return
 	}

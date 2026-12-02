@@ -467,25 +467,40 @@ func TestDrawLeavesPartialRowBelowLastPageRowEmpty(t *testing.T) {
 	}
 }
 
-func TestListZeroMarqueeFieldsFallBackToTheme(t *testing.T) {
-	l := newTestList(t, 3, 0)
-	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
-	l.MarqueeSpeed = 0
-	l.MarqueePause = 0
+func TestListZeroOrNegativeMarqueeFieldsFallBackToTheme(t *testing.T) {
+	for _, v := range []float32{0, -5} {
+		l := newTestList(t, 3, 0)
+		l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+		l.MarqueeSpeed = v
+		l.MarqueePause = time.Duration(v)
+		l.Layout(sdl.FRect{W: 300, H: 540})
+		l.Update(frame)
+		l.Update(T().MarqueePause + 100*time.Millisecond)
+		if l.marquee.Offset() <= 0 {
+			t.Fatalf("speed %v stopped the marquee", v)
+		}
+	}
+}
+
+func TestStructLiteralListScrollsAtThemeSpeed(t *testing.T) {
+	items := items(3)
+	items[0].Text = strings.Repeat("Long text ", 20)
+	l := &List{State: NewListState(items, 0, 0, false), Font: internal.LoadTestFont(18), Scroll: true, MaxPillFraction: 1}
 	l.Layout(sdl.FRect{W: 300, H: 540})
 	l.Update(frame)
 	l.Update(T().MarqueePause + 100*time.Millisecond)
 	if l.marquee.Offset() <= 0 {
-		t.Fatal("zero marquee fields stopped the marquee")
+		t.Fatal("struct literal list did not scroll")
 	}
 }
 
-func TestNegativeMarqueeSpeedStopsAndTruncatesFocusedRow(t *testing.T) {
-	useTestTheme(t)
-	d := newTestDrawer(t, 300, 200)
+func TestListWithoutScrollEllipsizesFocusedRow(t *testing.T) {
 	l := newTestList(t, 3, 0)
+	if !l.Scroll {
+		t.Fatal("NewList does not scroll by default")
+	}
 	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
-	l.MarqueeSpeed = -1
+	l.Scroll = false
 	l.Layout(sdl.FRect{W: 300, H: 180})
 	for i := 0; i < 5000/16; i++ {
 		l.Update(frame)
@@ -493,8 +508,8 @@ func TestNegativeMarqueeSpeedStopsAndTruncatesFocusedRow(t *testing.T) {
 	if l.marquee.Offset() != 0 {
 		t.Fatalf("offset %v", l.marquee.Offset())
 	}
-	if !l.marqueeOff() {
-		t.Fatal("marquee not off")
+	text, scrolling := l.focusedText(l.State.RowText(0), l.maxTextW())
+	if scrolling || !strings.HasSuffix(text, "…") {
+		t.Fatalf("scrolling %v text %q", scrolling, text)
 	}
-	l.Draw(d)
 }
