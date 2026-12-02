@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/veandco/go-sdl2/sdl"
 	uatomic "go.uber.org/atomic"
 )
 
@@ -24,7 +25,32 @@ func TestFooterHidesItemsWithShowFalse(t *testing.T) {
 	if got := len(f.visibleItems()); got != 3 {
 		t.Fatalf("visible %d", got)
 	}
-	drawOnce(t, f)
+}
+
+func TestFooterDrawFollowsShow(t *testing.T) {
+	useTestTheme(t)
+	show := &atomic.Bool{}
+	show.Store(true)
+	f := &Footer{Items: []FooterHelpItem{
+		{ButtonName: "A", HelpText: "Select"},
+		{ButtonName: "B", HelpText: "Back", Show: show},
+	}}
+	d := newTestDrawer(t, 320, 60)
+	f.Layout(sdl.FRect{W: 320, H: 60})
+	f.Draw(d)
+	right := sdl.Rect{X: 160, Y: 0, W: 160, H: 60}
+	if litPixels(t, d, right) == 0 {
+		t.Fatal("shown item not drawn")
+	}
+	show.Store(false)
+	clearCanvas(d)
+	f.Draw(d)
+	if litPixels(t, d, right) != 0 {
+		t.Fatal("hidden item still drawn")
+	}
+	if litPixels(t, d, sdl.Rect{W: 160, H: 60}) == 0 {
+		t.Fatal("remaining item not drawn")
+	}
 }
 
 func TestFooterReadsDynamicHelpText(t *testing.T) {
@@ -33,11 +59,19 @@ func TestFooterReadsDynamicHelpText(t *testing.T) {
 	f := &Footer{Items: []FooterHelpItem{{ButtonName: "A", HelpTextDynamic: dyn}}}
 	c := Constraints{MaxW: Unbounded, MaxH: Unbounded}
 	short := f.Measure(c).W
+	d := newTestDrawer(t, 320, 60)
+	f.Layout(sdl.FRect{W: 320, H: 60})
+	f.Draw(d)
+	narrow := litPixels(t, d, sdl.Rect{W: 320, H: 60})
 	dyn.Store("A considerably longer help text")
 	if f.Measure(c).W <= short {
 		t.Fatal("dynamic help text ignored")
 	}
-	drawOnce(t, f)
+	clearCanvas(d)
+	f.Draw(d)
+	if litPixels(t, d, sdl.Rect{W: 320, H: 60}) <= narrow {
+		t.Fatal("draw did not follow the dynamic help text")
+	}
 }
 
 func TestFooterSplitMatchesLegacyCounts(t *testing.T) {

@@ -1,6 +1,11 @@
 package ui
 
 import (
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +13,8 @@ import (
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
 	"github.com/veandco/go-sdl2/sdl"
 )
+
+var white = sdl.Color{R: 255, G: 255, B: 255, A: 255}
 
 func TestLabelTruncatesWithoutScroll(t *testing.T) {
 	font := internal.LoadTestFont(18)
@@ -47,15 +54,31 @@ func TestLabelMarqueeOnlyWhenOverflowing(t *testing.T) {
 	}
 }
 
-func TestLabelDrawsThroughClip(t *testing.T) {
+func TestLabelScrollingStaysInsideItsRect(t *testing.T) {
 	useTestTheme(t)
 	font := internal.LoadTestFont(18)
-	l := NewLabel("A very long label that cannot possibly fit in the box", font, sdl.Color{R: 255, G: 255, B: 255, A: 255})
+	l := NewLabel("A very long label that cannot possibly fit in the box", font, white)
 	l.Scroll = true
 	d := newTestDrawer(t, 320, 60)
-	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Layout(sdl.FRect{X: 100, Y: 10, W: 100, H: 30})
 	l.Update(2 * time.Second)
+	if !l.scrolling() || l.marquee.Offset() <= 0 {
+		t.Fatal("label is not scrolled")
+	}
 	l.Draw(d)
+	if litPixels(t, d, sdl.Rect{X: 100, Y: 0, W: 100, H: 60}) == 0 {
+		t.Fatal("nothing drawn inside the rect")
+	}
+	if litPixels(t, d, sdl.Rect{X: 0, Y: 0, W: 100, H: 60}) != 0 || litPixels(t, d, sdl.Rect{X: 200, Y: 0, W: 120, H: 60}) != 0 {
+		t.Fatal("text escaped the clip")
+	}
+	l.Scroll = false
+	l.Layout(sdl.FRect{X: 100, Y: 10, W: 100, H: 30})
+	clearCanvas(d)
+	l.Draw(d)
+	if litPixels(t, d, sdl.Rect{X: 0, Y: 0, W: 100, H: 60}) != 0 || litPixels(t, d, sdl.Rect{X: 200, Y: 0, W: 120, H: 60}) != 0 {
+		t.Fatal("clip left active after scrolling draw or truncated text overflowed")
+	}
 }
 
 func TestContainRectCentersAndKeepsAspect(t *testing.T) {
@@ -66,12 +89,59 @@ func TestContainRectCentersAndKeepsAspect(t *testing.T) {
 	}
 }
 
-func TestImageIgnoresMissingFile(t *testing.T) {
+func writeRedPNG(t *testing.T) string {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 8; x++ {
+			img.Set(x, y, color.RGBA{R: 255, A: 255})
+		}
+	}
+	path := filepath.Join(t.TempDir(), "red.png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestImagesWithSamePathShareOneLoadedTexture(t *testing.T) {
 	d := newTestDrawer(t, 64, 64)
-	i := &Image{}
-	i.SetPath("/nonexistent/file.png")
-	i.Layout(sdl.FRect{W: 64, H: 64})
-	i.Draw(d)
-	i.Draw(d)
-	i.Close()
+	path := writeRedPNG(t)
+	loads := internal.ImageLoadCount()
+	a, b := &Image{Path: path}, &Image{}
+	b.SetPath(path)
+	for _, i := range []*Image{a, b, a, b} {
+		i.Layout(sdl.FRect{W: 64, H: 64})
+		i.Draw(d)
+	}
+	if got := internal.ImageLoadCount() - loads; got != 1 {
+		t.Fatalf("loaded %d times", got)
+	}
+	if internal.ImageCacheLen() != 1 {
+		t.Fatalf("cache len %d", internal.ImageCacheLen())
+	}
+	if litPixels(t, d, sdl.Rect{X: 0, Y: 0, W: 64, H: 64}) != 64*64 {
+		t.Fatal("image did not fill its square rect")
+	}
+}
+
+func TestImageMissingFileIsNotRetried(t *testing.T) {
+	d := newTestDrawer(t, 64, 64)
+	loads := internal.ImageLoadCount()
+	for n := 0; n < 3; n++ {
+		i := &Image{Path: "/nonexistent/file.png"}
+		i.Layout(sdl.FRect{W: 64, H: 64})
+		i.Draw(d)
+	}
+	if got := internal.ImageLoadCount() - loads; got != 1 {
+		t.Fatalf("attempted %d loads", got)
+	}
+	if litPixels(t, d, sdl.Rect{W: 64, H: 64}) != 0 {
+		t.Fatal("drew something for a missing file")
+	}
 }

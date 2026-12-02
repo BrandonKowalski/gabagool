@@ -1,22 +1,16 @@
 package ui
 
 import (
-	"sync"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
-	"github.com/veandco/go-sdl2/img"
 	"github.com/veandco/go-sdl2/sdl"
 )
-
-var imageInit sync.Once
 
 type Image struct {
 	Path string
 
-	rect   sdl.FRect
-	cache  *internal.TextureCache
-	failed string
+	rect sdl.FRect
 }
 
 func (i *Image) SetPath(p string) {
@@ -38,26 +32,6 @@ func (i *Image) Layout(r sdl.FRect) { i.rect = r }
 
 func (i *Image) Update(dt time.Duration) {}
 
-func (i *Image) texture(renderer *sdl.Renderer) *sdl.Texture {
-	if i.Path == "" || i.failed == i.Path {
-		return nil
-	}
-	if i.cache == nil {
-		i.cache = internal.NewTextureCacheWithSize(5)
-	}
-	if tex := i.cache.Get(i.Path); tex != nil {
-		return tex
-	}
-	imageInit.Do(func() { img.Init(img.INIT_PNG | img.INIT_JPG) })
-	tex, err := img.LoadTexture(renderer, i.Path)
-	if err != nil || tex == nil {
-		i.failed = i.Path
-		return nil
-	}
-	i.cache.Set(i.Path, tex)
-	return tex
-}
-
 func containRect(box sdl.FRect, w, h float32) sdl.FRect {
 	if w <= 0 || h <= 0 || box.W <= 0 || box.H <= 0 {
 		return sdl.FRect{}
@@ -68,7 +42,7 @@ func containRect(box sdl.FRect, w, h float32) sdl.FRect {
 }
 
 func (i *Image) Draw(d *Drawer) {
-	tex := i.texture(internal.RendererOf(d))
+	tex := internal.LoadImageCached(internal.RendererOf(d), i.Path)
 	if tex == nil {
 		return
 	}
@@ -81,10 +55,4 @@ func (i *Image) Draw(d *Drawer) {
 		return
 	}
 	d.Copy(tex, nil, dst)
-}
-
-func (i *Image) Close() {
-	if i.cache != nil {
-		i.cache.Destroy()
-	}
 }
