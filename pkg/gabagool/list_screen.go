@@ -20,8 +20,10 @@ type ListScreen struct {
 
 	help        *helpOverlay
 	showingHelp bool
+	swallowed   map[constants.VirtualButton]bool
 	image       *ui.Image
 	background  *listBackground
+	footerSlot  *footerSlot
 	result      ListResult
 	cancelled   bool
 }
@@ -45,14 +47,20 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	title := ui.NewLabel(opts.Title, titleFont, internal.GetTheme().TextColor)
 	title.Align = opts.TitleAlign
 	title.Scroll = true
+	title.MarqueeSpeed = opts.ScrollSpeed * 60
+	title.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
 
 	list := ui.NewList(state, internal.Fonts.SmallFont)
 	list.ItemSpacing = float32(opts.ItemSpacing)
 	list.InputDelay = opts.InputDelay
 	list.EmptyMessage = opts.EmptyMessage
 	list.EmptyColor = opts.EmptyMessageColor
-	list.MarqueeSpeed = opts.ScrollSpeed * 60
-	list.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
+	list.MarqueeSpeed = title.MarqueeSpeed
+	list.MarqueePause = title.MarqueePause
+	if opts.ScrollSpeed == 0 {
+		title.Scroll = false
+		list.MarqueeSpeed = -1
+	}
 
 	s := &ListScreen{
 		Options:   opts,
@@ -71,6 +79,8 @@ func NewListScreen(opts ListOptions) *ListScreen {
 		},
 	}
 	s.background = &listBackground{screen: s}
+	s.footerSlot = &footerSlot{screen: s}
+	s.swallowed = make(map[constants.VirtualButton]bool)
 	if opts.ShowImages {
 		s.image = &ui.Image{}
 		s.Side = s.image
@@ -91,9 +101,11 @@ func (s *ListScreen) Root() ui.Component {
 	t := ui.T()
 	m := s.Options.Margins
 	content := ui.Column(t.TitleGap,
-		ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
-		ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
-		s.Footer,
+		ui.Grow(ui.Column(float32(s.Options.TitleSpacing),
+			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
+			ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
+		)),
+		s.footerSlot,
 	)
 	layers := []ui.Component{
 		s.background,
@@ -173,6 +185,10 @@ func (s *ListScreen) setShowingHelp(on bool) {
 
 func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
 	if !ev.Pressed {
+		delete(s.swallowed, ev.Button)
+		return Outcome{}
+	}
+	if ev.Repeat && s.swallowed[ev.Button] {
 		return Outcome{}
 	}
 	st := s.state()
@@ -182,6 +198,7 @@ func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
 		if ev.Repeat {
 			return Outcome{}
 		}
+		s.swallowed[ev.Button] = true
 		switch ev.Button {
 		case constants.VirtualButtonUp:
 			if s.help != nil {
@@ -360,3 +377,19 @@ func (b *listBackground) Draw(d *ui.Drawer) {
 		d.Copy(w.Background, nil, b.rect)
 	}
 }
+
+type footerSlot struct {
+	screen *ListScreen
+	rect   sdl.FRect
+}
+
+func (f *footerSlot) Measure(c ui.Constraints) ui.Size { return f.screen.Footer.Measure(c) }
+
+func (f *footerSlot) Layout(r sdl.FRect) {
+	f.rect = r
+	f.screen.Footer.Layout(r)
+}
+
+func (f *footerSlot) Update(dt time.Duration) { f.screen.Footer.Update(dt) }
+
+func (f *footerSlot) Draw(d *ui.Drawer) { f.screen.Footer.Draw(d) }

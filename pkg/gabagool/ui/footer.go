@@ -172,8 +172,6 @@ func (f *Footer) Measure(c Constraints) Size {
 
 func (f *Footer) Layout(r sdl.FRect) { f.rect = r }
 
-func (f *Footer) Rect() sdl.FRect { return f.rect }
-
 func (f *Footer) Update(dt time.Duration) {}
 
 func (f *Footer) Draw(d *Drawer) {

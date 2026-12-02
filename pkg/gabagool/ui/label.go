@@ -16,6 +16,9 @@ type Label struct {
 	Align  constants.TextAlign
 	Scroll bool
 
+	MarqueeSpeed float32
+	MarqueePause time.Duration
+
 	rect    sdl.FRect
 	marquee Marquee
 	fit     string
@@ -26,7 +29,8 @@ type Label struct {
 }
 
 func NewLabel(text string, font *ttf.Font, color sdl.Color) *Label {
-	return &Label{Text: text, Font: font, Color: color}
+	t := T()
+	return &Label{Text: text, Font: font, Color: color, MarqueeSpeed: t.MarqueeSpeed, MarqueePause: t.MarqueePause}
 }
 
 func sizeText(font *ttf.Font, text string) (float32, float32) {
@@ -79,8 +83,8 @@ func (l *Label) scrolling() bool {
 func (l *Label) Update(dt time.Duration) {
 	l.sync()
 	if l.scrolling() {
-		t := T()
-		l.marquee.Update(dt, t.MarqueeSpeed, t.MarqueePause)
+		speed, pause := marqueeTiming(l.MarqueeSpeed, l.MarqueePause)
+		l.marquee.Update(dt, speed, pause)
 	}
 }
 

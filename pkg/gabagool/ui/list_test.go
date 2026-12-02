@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -464,4 +465,36 @@ func TestDrawLeavesPartialRowBelowLastPageRowEmpty(t *testing.T) {
 	if litPixels(t, d, sdl.Rect{X: 0, Y: 60, W: 600, H: 60}) == 0 {
 		t.Fatal("second row not drawn")
 	}
+}
+
+func TestListZeroMarqueeFieldsFallBackToTheme(t *testing.T) {
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+	l.MarqueeSpeed = 0
+	l.MarqueePause = 0
+	l.Layout(sdl.FRect{W: 300, H: 540})
+	l.Update(frame)
+	l.Update(T().MarqueePause + 100*time.Millisecond)
+	if l.marquee.Offset() <= 0 {
+		t.Fatal("zero marquee fields stopped the marquee")
+	}
+}
+
+func TestNegativeMarqueeSpeedStopsAndTruncatesFocusedRow(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 300, 200)
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+	l.MarqueeSpeed = -1
+	l.Layout(sdl.FRect{W: 300, H: 180})
+	for i := 0; i < 5000/16; i++ {
+		l.Update(frame)
+	}
+	if l.marquee.Offset() != 0 {
+		t.Fatalf("offset %v", l.marquee.Offset())
+	}
+	if !l.marqueeOff() {
+		t.Fatal("marquee not off")
+	}
+	l.Draw(d)
 }

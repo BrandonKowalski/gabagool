@@ -168,3 +168,41 @@ func TestImageRetriesMissingFileAfterOneSecond(t *testing.T) {
 		t.Fatal("late file was not displayed")
 	}
 }
+
+func TestLabelMarqueeUsesItsOwnSpeed(t *testing.T) {
+	font := internal.LoadTestFont(18)
+	text := "A very long label that cannot possibly fit in the box"
+	l := NewLabel(text, font, white)
+	if l.MarqueeSpeed != T().MarqueeSpeed || l.MarqueePause != T().MarqueePause {
+		t.Fatalf("defaults %v %v", l.MarqueeSpeed, l.MarqueePause)
+	}
+	l.Scroll = true
+	l.MarqueeSpeed = 10
+	l.MarqueePause = time.Millisecond
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Update(time.Second)
+	if off := l.marquee.Offset(); off <= 0 || off > 10 {
+		t.Fatalf("offset %v at 10 px/s", off)
+	}
+}
+
+func TestStructLiteralLabelScrollsAtThemeSpeed(t *testing.T) {
+	font := internal.LoadTestFont(18)
+	l := &Label{Text: "A very long label that cannot possibly fit in the box", Font: font, Color: white, Scroll: true}
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	l.Update(T().MarqueePause + 100*time.Millisecond)
+	if l.marquee.Offset() <= 0 {
+		t.Fatal("struct literal label did not scroll")
+	}
+}
+
+func TestLabelWithoutScrollStaysStillForFiveSeconds(t *testing.T) {
+	l := NewLabel("A very long label that cannot possibly fit in the box", internal.LoadTestFont(18), white)
+	l.Layout(sdl.FRect{W: 100, H: 30})
+	for i := 0; i < 5000/16; i++ {
+		l.Update(16 * time.Millisecond)
+	}
+	if l.marquee.Offset() != 0 || l.scrolling() {
+		t.Fatalf("offset %v", l.marquee.Offset())
+	}
+}

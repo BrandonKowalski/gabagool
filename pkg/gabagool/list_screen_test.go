@@ -350,9 +350,71 @@ func TestFooterSitsInsideWindowWithZeroMargins(t *testing.T) {
 	opts.Margins = internal.Padding{}
 	opts.FooterHelpItems = []FooterHelpItem{{ButtonName: "A", HelpText: "Select"}, {ButtonName: "B", HelpText: "Back"}}
 	s := newTestScreen(t, opts)
-	r := s.Footer.Rect()
+	r := s.footerSlot.rect
 	if r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > 640 || r.Y+r.H > 480 {
 		t.Fatalf("footer %+v outside 640x480", r)
+	}
+}
+
+func TestTitleSpacingSetsGapBetweenTitleAndList(t *testing.T) {
+	top := func(spacing int32) float32 {
+		opts := testOptions(5)
+		opts.TitleSpacing = spacing
+		s := newTestScreen(t, opts)
+		for i := 0; i < 50; i++ {
+			layoutFrame(s, 640, 480)
+		}
+		return s.List.PillRect().Y
+	}
+	if d := top(25) - top(5); d != 20 {
+		t.Fatalf("list moved %v for 20 px more spacing", d)
+	}
+}
+
+func TestTitleMarqueeUsesLegacyScrollMapping(t *testing.T) {
+	useTestUI(t)
+	opts := DefaultListOptions("t", nil)
+	opts.ScrollSpeed = 2
+	opts.ScrollPauseTime = 500
+	s := NewListScreen(opts)
+	if s.Title.MarqueeSpeed != 120 || s.Title.MarqueePause != 500*time.Millisecond {
+		t.Fatalf("speed %v pause %v", s.Title.MarqueeSpeed, s.Title.MarqueePause)
+	}
+}
+
+func TestDirectionThatClosesHelpDoesNotRepeatIntoList(t *testing.T) {
+	opts := testOptions(30)
+	opts.HelpButton = constants.VirtualButtonMenu
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonMenu)
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonRight, Pressed: true})
+	if s.showingHelp {
+		t.Fatal("Right did not close help")
+	}
+	for i := 0; i < 3; i++ {
+		s.HandleInput(ui.Event{Button: constants.VirtualButtonRight, Pressed: true, Repeat: true})
+	}
+	if s.List.State.Selected != 0 || s.List.State.VisibleStart != 0 {
+		t.Fatalf("list paged: %+v", s.List.State)
+	}
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonRight})
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonRight, Pressed: true})
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonRight, Pressed: true, Repeat: true})
+	if s.List.State.VisibleStart == 0 {
+		t.Fatal("fresh press after release did not page")
+	}
+}
+
+func TestDirectionHeldUnderHelpDoesNotRepeatAfterHelpCloses(t *testing.T) {
+	opts := testOptions(30)
+	opts.HelpButton = constants.VirtualButtonMenu
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonMenu)
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true})
+	pressButton(s, constants.VirtualButtonA)
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
+	if s.List.State.Selected != 0 {
+		t.Fatalf("list moved: %d", s.List.State.Selected)
 	}
 }
 
@@ -457,5 +519,23 @@ func TestRepeatEventsMoveTheList(t *testing.T) {
 	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
 	if s.List.State.Selected != 3 {
 		t.Fatalf("selected %d", s.List.State.Selected)
+	}
+}
+
+func TestZeroScrollSpeedTurnsScrollingOff(t *testing.T) {
+	opts := testOptions(3)
+	opts.Title = "A very long title that cannot possibly fit in a small window at all"
+	opts.Items[0].Text = "A very long first row that cannot possibly fit in a small window at all either"
+	opts.ScrollSpeed = 0
+	s := newTestScreen(t, opts)
+	if s.Title.Scroll || s.List.MarqueeSpeed >= 0 {
+		t.Fatalf("title scroll %v row speed %v", s.Title.Scroll, s.List.MarqueeSpeed)
+	}
+	for i := 0; i < 5000/16; i++ {
+		layoutFrame(s, 320, 240)
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	if s.Title.Scroll || s.List.MarqueeSpeed >= 0 {
+		t.Fatal("scrolling turned back on")
 	}
 }

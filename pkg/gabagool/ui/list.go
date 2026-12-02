@@ -209,7 +209,12 @@ func (l *List) Update(dt time.Duration) {
 		l.marqueeW = boxW
 		l.marquee.Reset(textW, boxW)
 	}
-	l.marquee.Update(dt, l.MarqueeSpeed, l.MarqueePause)
+	speed, pause := marqueeTiming(l.MarqueeSpeed, l.MarqueePause)
+	l.marquee.Update(dt, speed, pause)
+}
+
+func (l *List) marqueeOff() bool {
+	return l.MarqueeSpeed < 0
 }
 
 func (l *List) fitText(text string, w float32) string {
@@ -280,7 +285,7 @@ func (l *List) drawRows(d *Drawer) {
 
 func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, y, boxW float32) {
 	rowH := T().RowHeight
-	if !l.marquee.Active() {
+	if !l.marquee.Active() || l.marqueeOff() {
 		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, boxW), color)
 		if tex != nil {
 			d.Copy(tex, nil, sdl.FRect{X: x, Y: y + (rowH-float32(h))/2, W: float32(w), H: float32(h)})
