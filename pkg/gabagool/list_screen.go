@@ -49,6 +49,9 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	title.Scroll = opts.ScrollSpeed > 0
 	title.MarqueeSpeed = opts.ScrollSpeed * 60
 	title.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
+	if opts.ScrollPauseTime <= 0 {
+		title.MarqueePause = time.Nanosecond
+	}
 
 	list := ui.NewList(state, internal.Fonts.SmallFont)
 	list.ItemSpacing = float32(opts.ItemSpacing)

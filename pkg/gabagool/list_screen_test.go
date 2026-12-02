@@ -1,10 +1,13 @@
 package gabagool
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
@@ -534,5 +537,60 @@ func TestNonPositiveScrollSpeedTurnsScrollingOff(t *testing.T) {
 	s := newTestScreen(t, testOptions(3))
 	if !s.Title.Scroll || !s.List.Scroll {
 		t.Fatal("default speed does not scroll")
+	}
+}
+
+func snapshot(t *testing.T, r *sdl.Renderer, rect sdl.Rect) []byte {
+	t.Helper()
+	buf := make([]byte, int(rect.W*rect.H)*4)
+	if err := r.ReadPixels(&rect, uint32(sdl.PIXELFORMAT_RGBA32), unsafe.Pointer(&buf[0]), int(rect.W)*4); err != nil {
+		t.Fatal(err)
+	}
+	return buf
+}
+
+func TestZeroScrollPauseStartsMarqueeImmediately(t *testing.T) {
+	useTestUI(t)
+	theme := internal.GetTheme()
+	theme.HighlightedTextColor = sdl.Color{R: 255, G: 255, B: 255, A: 255}
+	internal.SetTheme(theme)
+	surface, err := sdl.CreateRGBSurfaceWithFormat(0, 640, 480, 32, uint32(sdl.PIXELFORMAT_RGBA32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer surface.Free()
+	r, err := sdl.CreateSoftwareRenderer(surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Destroy()
+	t.Cleanup(internal.ResetTextCache)
+	d := internal.NewDrawer(r)
+
+	opts := testOptions(3)
+	opts.Title = strings.Repeat("A very long title ", 6)
+	opts.Items[0].Text = strings.Repeat("A very long first row ", 3)
+	opts.ScrollPauseTime = 0
+	s := NewListScreen(opts)
+	root := s.Root()
+	root.Layout(sdl.FRect{W: 640, H: 480})
+	root.Update(0)
+	draw := func() {
+		r.SetDrawColor(0, 0, 0, 255)
+		r.Clear()
+		root.Draw(d)
+	}
+	pill := s.List.PillRect()
+	titleBand := sdl.Rect{W: 640, H: int32(pill.Y)}
+	rowBand := sdl.Rect{Y: int32(pill.Y), W: 640, H: int32(pill.H)}
+	draw()
+	title0, row0 := snapshot(t, r, titleBand), snapshot(t, r, rowBand)
+	root.Update(100 * time.Millisecond)
+	draw()
+	if bytes.Equal(title0, snapshot(t, r, titleBand)) {
+		t.Fatal("title marquee did not move within 100 ms")
+	}
+	if bytes.Equal(row0, snapshot(t, r, rowBand)) {
+		t.Fatal("row marquee did not move within 100 ms")
 	}
 }
