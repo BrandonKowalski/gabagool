@@ -30,7 +30,7 @@ func TestCenteredPlacesChildRounded(t *testing.T) {
 	if child.gotMaxW != 300 {
 		t.Fatalf("measured at %v, want 300", child.gotMaxW)
 	}
-	if want := (sdl.FRect{X: 110, Y: 95, W: 101, H: 51}); child.rect != want {
+	if want := (sdl.FRect{X: 10, Y: 95, W: 300, H: 51}); child.rect != want {
 		t.Fatalf("rect %+v, want %+v", child.rect, want)
 	}
 }
@@ -45,7 +45,7 @@ func TestCenteredCapsWidth(t *testing.T) {
 		t.Fatalf("measured at %v, want 200", child.gotMaxW)
 	}
 	c.Layout(sdl.FRect{W: 500, H: 40})
-	if child.gotMaxW != 200 || child.rect.X != 200 || child.rect.W != 100 {
+	if child.gotMaxW != 200 || child.rect.X != 150 || child.rect.W != 200 {
 		t.Fatalf("maxW %v rect %+v", child.gotMaxW, child.rect)
 	}
 }
@@ -105,4 +105,17 @@ func TestImageViewCloseIsNilSafeAndIdempotent(t *testing.T) {
 		t.Fatal("texture kept")
 	}
 	v.Close()
+}
+
+func TestCenteredKeepsTextWrapCached(t *testing.T) {
+	tx := ui.NewText("aaaa bbbb cccc dddd eeee ffff gggg hhhh", internal.LoadTestFont(18), sdl.Color{})
+	tx.MaxWidth = 120
+	c := centered(ui.Unbounded, tx)
+	c.Measure(ui.Constraints{MaxW: 300, MaxH: ui.Unbounded})
+	a := tx.Lines(min(float32(300), tx.MaxWidth))
+	c.Layout(sdl.FRect{W: 300, H: 200})
+	b := tx.Lines(min(tx.Bounds().W, tx.MaxWidth))
+	if len(a) < 2 || &a[0] != &b[0] {
+		t.Fatalf("wrap recomputed between Measure and Layout: %q %q", a, b)
+	}
 }

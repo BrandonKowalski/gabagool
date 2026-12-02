@@ -143,11 +143,10 @@ func (b *centeredBox) Measure(c ui.Constraints) ui.Size {
 }
 
 func (b *centeredBox) Layout(r sdl.FRect) {
-	sz := b.child.Measure(ui.Constraints{MaxW: min(r.W, b.maxW), MaxH: r.H})
-	w, h := min(sz.W, r.W), min(sz.H, r.H)
-	x := r.X + (r.W-w)/2
-	y := r.Y + (r.H-h)/2
-	b.rect = roundRect(sdl.FRect{X: x, Y: y, W: w, H: h})
+	w := min(r.W, b.maxW)
+	sz := b.child.Measure(ui.Constraints{MaxW: w, MaxH: r.H})
+	h := min(sz.H, r.H)
+	b.rect = roundRect(sdl.FRect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h})
 	b.child.Layout(b.rect)
 }
 

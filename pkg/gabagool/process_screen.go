@@ -42,7 +42,6 @@ type ProcessScreen[T any] struct {
 	cancel     constants.VirtualButton
 	gate       pressGate
 	now        func() time.Time
-	windowW    float32
 }
 
 func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn func() (T, error)) *ProcessScreen[T] {
@@ -66,8 +65,7 @@ func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn f
 	barW := float32(processBarMaxWidth)
 	window := internal.GetWindow()
 	if window != nil {
-		s.windowW = float32(window.GetWidth())
-		s.Message.MaxWidth = float32(math.Floor(float64(0.75 * s.windowW)))
+		s.Message.MaxWidth = float32(math.Floor(float64(0.75 * float32(window.GetWidth()))))
 		barW = min(s.Message.MaxWidth, processBarMaxWidth)
 	}
 	if options.ShowProgressBar {
@@ -129,11 +127,7 @@ func (s *ProcessScreen[T]) Root() ui.Component {
 	if s.bar != nil {
 		group.parts = append(group.parts, s.bar)
 	}
-	maxW := ui.Unbounded
-	if s.windowW > 0 {
-		maxW = s.windowW
-	}
-	parts := []ui.Component{ui.Grow(centered(maxW, group))}
+	parts := []ui.Component{ui.Grow(centered(ui.Unbounded, group))}
 	if s.Footer != nil {
 		parts = append(parts, s.Footer)
 	}

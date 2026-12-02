@@ -160,3 +160,28 @@ func TestConfirmationStacksImageAboveMessage(t *testing.T) {
 		t.Fatalf("lines %q", lines)
 	}
 }
+
+func TestConfirmationImageWithoutMessageStaysCentered(t *testing.T) {
+	useRunWindow(t)
+	tex, err := internal.GetWindow().Renderer.CreateTexture(sdl.PIXELFORMAT_RGBA8888, sdl.TEXTUREACCESS_STATIC, 100, 50)
+	if err != nil {
+		t.Skipf("no texture: %v", err)
+	}
+	s := NewConfirmationScreen("", nil, MessageOptions{})
+	defer s.Close()
+	s.image = &imageView{tex: tex, w: 100, h: 50, maxW: 640 / 1.75, maxH: 480 / 1.75, upscale: true}
+	root := s.Root()
+	root.Layout(sdl.FRect{W: 640, H: 480})
+
+	tk := ui.T()
+	img := s.image.rect
+	statusH := s.StatusBar.Measure(ui.Constraints{MaxW: 600, MaxH: ui.Unbounded}).H
+	footerH := s.Footer.Measure(ui.Constraints{MaxW: 600, MaxH: ui.Unbounded}).H
+	areaTop := tk.ScreenMargin + statusH + tk.FooterGap
+	areaBottom := 480 - tk.ScreenMargin - footerH - tk.FooterGap
+	top := img.Y - areaTop
+	bottom := areaBottom - (img.Y + img.H)
+	if d := top - bottom; d > 1 || d < -1 {
+		t.Fatalf("image off center: top %v bottom %v", top, bottom)
+	}
+}

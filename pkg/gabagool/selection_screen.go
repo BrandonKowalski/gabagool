@@ -35,7 +35,6 @@ type SelectionScreen struct {
 	gate      pressGate
 	now       func() time.Time
 	confirmed bool
-	windowW   float32
 }
 
 func NewSelectionScreen(message string, options []SelectionOption, footerHelpItems []FooterHelpItem, settings SelectionMessageSettings) *SelectionScreen {
@@ -62,8 +61,7 @@ func NewSelectionScreen(message string, options []SelectionOption, footerHelpIte
 		s.back = settings.BackButton
 	}
 	if window := internal.GetWindow(); window != nil {
-		s.windowW = float32(window.GetWidth())
-		text.MaxWidth = min(float32(math.Floor(float64(0.75*s.windowW))), 800)
+		text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), 800)
 	}
 	s.box = &selectionMessageBox{screen: s}
 	s.syncMessage()
@@ -87,17 +85,10 @@ func (s *SelectionScreen) Root() ui.Component {
 	group := ui.Column(t.SpaceXL, s.box, s.carousel)
 	content := ui.Column(t.FooterGap,
 		ui.Row(0, ui.Grow(spacer{}), s.StatusBar),
-		ui.Grow(centered(s.contentMaxWidth(), group)),
+		ui.Grow(centered(ui.Unbounded, group)),
 		s.Footer,
 	)
 	return ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, content)
-}
-
-func (s *SelectionScreen) contentMaxWidth() float32 {
-	if s.windowW <= 0 {
-		return ui.Unbounded
-	}
-	return s.windowW
 }
 
 func (s *SelectionScreen) Tick(dt time.Duration) Outcome {
@@ -116,6 +107,9 @@ func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
 		s.carousel.move(1)
 		s.syncMessage()
 	case s.confirm, constants.VirtualButtonStart:
+		if len(s.options) == 0 {
+			return Outcome{}
+		}
 		s.confirmed = true
 		return Outcome{Done: true}
 	case s.back:
@@ -127,7 +121,7 @@ func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
 }
 
 func (s *SelectionScreen) Result() (*SelectionMessageResult, error) {
-	if !s.confirmed {
+	if !s.confirmed || len(s.options) == 0 {
 		return nil, ErrCancelled
 	}
 	i := s.carousel.selected
@@ -146,23 +140,24 @@ func (s *SelectionScreen) finish(err error) (*SelectionMessageResult, error) {
 
 type selectionMessageBox struct {
 	screen *SelectionScreen
+	probes []*ui.Text
 }
 
 func (b *selectionMessageBox) Measure(c ui.Constraints) ui.Size {
 	s := b.screen
-	probe := &ui.Text{Font: s.Message.Font, MaxWidth: s.Message.MaxWidth}
+	if b.probes == nil {
+		b.probes = []*ui.Text{{Text: s.message, Font: s.Message.Font, MaxWidth: s.Message.MaxWidth}}
+		for _, o := range s.options {
+			if o.Description != "" {
+				b.probes = append(b.probes, &ui.Text{Text: o.Description, Font: s.Message.Font, MaxWidth: s.Message.MaxWidth})
+			}
+		}
+	}
 	var size ui.Size
-	grow := func(text string) {
-		probe.Text = text
-		sz := probe.Measure(c)
+	for _, p := range b.probes {
+		sz := p.Measure(c)
 		size.W = max(size.W, sz.W)
 		size.H = max(size.H, sz.H)
-	}
-	grow(s.message)
-	for _, o := range s.options {
-		if o.Description != "" {
-			grow(o.Description)
-		}
 	}
 	return size
 }

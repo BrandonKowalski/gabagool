@@ -3,6 +3,7 @@ package gabagool
 import (
 	"errors"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -22,7 +23,6 @@ type ConfirmationScreen struct {
 	gate      pressGate
 	now       func() time.Time
 	confirmed bool
-	windowW   float32
 }
 
 func NewConfirmationScreen(message string, footerHelpItems []FooterHelpItem, options MessageOptions) *ConfirmationScreen {
@@ -48,8 +48,7 @@ func NewConfirmationScreen(message string, footerHelpItems []FooterHelpItem, opt
 	if window == nil {
 		return s
 	}
-	s.windowW = float32(window.GetWidth())
-	text.MaxWidth = min(float32(math.Floor(float64(0.75*s.windowW))), 800)
+	text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), 800)
 	if options.ImagePath != "" {
 		s.image = loadMessageImage(window, options.ImagePath)
 	}
@@ -79,23 +78,18 @@ func loadMessageImage(window *internal.Window, path string) *imageView {
 func (s *ConfirmationScreen) Root() ui.Component {
 	t := ui.T()
 	var group ui.Component = s.Message
-	if s.image != nil {
+	if s.image != nil && strings.TrimSpace(s.Message.Text) == "" {
+		group = s.image
+	} else if s.image != nil {
 		group = ui.Column(t.SpaceXL, s.image, s.Message)
 	}
 	m := t.ScreenMargin
 	content := ui.Column(t.FooterGap,
 		ui.Row(0, ui.Grow(spacer{}), s.StatusBar),
-		ui.Grow(centered(s.contentMaxWidth(), group)),
+		ui.Grow(centered(ui.Unbounded, group)),
 		s.Footer,
 	)
 	return ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, content)
-}
-
-func (s *ConfirmationScreen) contentMaxWidth() float32 {
-	if s.windowW <= 0 {
-		return ui.Unbounded
-	}
-	return s.windowW
 }
 
 func (s *ConfirmationScreen) Tick(dt time.Duration) Outcome {

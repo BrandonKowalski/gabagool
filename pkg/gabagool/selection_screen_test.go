@@ -139,6 +139,13 @@ func TestSelectionEmptyCancels(t *testing.T) {
 	if res != nil || !errors.Is(err, ErrCancelled) {
 		t.Fatalf("result %+v err %v", res, err)
 	}
+	useRunWindow(t)
+	sc := NewSelectionScreen("m", nil, nil, SelectionMessageSettings{})
+	sc.HandleInput(ui.Event{Button: constants.VirtualButtonA, Pressed: true})
+	res, err = sc.Result()
+	if res != nil || !errors.Is(err, ErrCancelled) {
+		t.Fatalf("direct result %+v err %v", res, err)
+	}
 }
 
 func TestSelectionCarouselDoesNotMove(t *testing.T) {
