@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -39,6 +40,8 @@ type Keyboard struct {
 	anchorSet bool
 	shift     bool
 	symbols   bool
+
+	bounds sdl.Rect
 
 	labels       map[labelKey]labelTexture
 	labelFont    *ttf.Font
@@ -102,26 +105,41 @@ func (k *Keyboard) Measure(c Constraints) Size {
 	return s
 }
 
+const (
+	keyboardWidthShare = 0.86
+	keyGapWidth        = 0.014
+	keyMaxAspect       = 4.0 / 3
+)
+
+func roundPx(v float64) int32 {
+	return int32(math.Round(v))
+}
+
+func (k *Keyboard) Bounds() sdl.Rect {
+	return k.bounds
+}
+
 func (k *Keyboard) Layout(r sdl.FRect) {
 	a := snapRect(r)
 	x, y, w, h := int32(a.X), int32(a.Y), int32(a.W), int32(a.H)
+	share := keyboardWidthShare
 	if k.layout == KeyboardLayoutNumeric {
-		if half := int32(px(r.W / 2)); half < w {
-			x += floorDiv(w-half, 2)
-			w = half
-		}
+		share = 0.5
 	}
-	g := int32(T().SpaceS)
+	w = min(roundPx(float64(w)*share), w)
+	g := max(roundPx(float64(a.W)*keyboardWidthShare*keyGapWidth), 1)
 	c := int32(k.cols)
 	n := int32(len(k.rows))
 	u := max(floorDiv(w-(c-1)*g, c), 0)
 	rw := c*u + (c-1)*g
-	x0 := x + floorDiv(w-rw, 2)
-	keyH := max(min(floorDiv(h-(n-1)*g, n), u*7/5), 0)
-	y0 := y + floorDiv(h-(n*keyH+(n-1)*g), 2)
+	x0 := x + floorDiv(int32(a.W)-rw, 2)
+	keyH := max(min(floorDiv(h-(n-1)*g, n), roundPx(float64(u)*keyMaxAspect)), 0)
+	gh := n*keyH + (n-1)*g
+	y0 := y + floorDiv(h-gh, 2)
 	for i, row := range k.rows {
 		layoutKeyRow(row, x0, y0+int32(i)*(keyH+g), rw, keyH, u, g)
 	}
+	k.bounds = sdl.Rect{X: x0, Y: y0, W: rw, H: gh}
 }
 
 func layoutKeyRow(row []*key, x0, y, rw, keyH, u, g int32) {

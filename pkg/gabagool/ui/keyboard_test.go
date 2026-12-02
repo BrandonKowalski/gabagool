@@ -514,8 +514,9 @@ func TestKeyboardKeyHeightIsCapped(t *testing.T) {
 	k := NewKeyboard(KeyboardLayoutGeneral, nil)
 	k.Layout(sdl.FRect{X: 0, Y: 0, W: 1000, H: 5000})
 	c := int32(k.cols)
-	u := (1000 - (c-1)*int32(T().SpaceS)) / c
-	want := u * 7 / 5
+	g := roundPx(1000 * keyboardWidthShare * keyGapWidth)
+	u := (roundPx(1000*keyboardWidthShare) - (c-1)*g) / c
+	want := roundPx(float64(u) * keyMaxAspect)
 	for r, row := range k.rows {
 		for _, kk := range row {
 			if kk.rect.H != want {
