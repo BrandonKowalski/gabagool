@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 )
 
 const imagePath = ".github/resources/gabagool.gif"
@@ -19,6 +22,7 @@ var scenarios = []string{
 	"list-empty",
 	"list-images",
 	"list-statusbar-footer",
+	"list-custom-side",
 }
 
 func items(n int) []gaba.MenuItem {
@@ -59,6 +63,8 @@ func listOptions(name string) (gaba.ListOptions, bool) {
 		for i := range opts.Items {
 			opts.Items[i].ImageFilename = imagePath
 		}
+	case "list-custom-side":
+		opts.SelectedIndex = 4
 	case "list-statusbar-footer":
 		opts.StatusBar = gaba.StatusBarOptions{
 			Enabled:    true,
@@ -89,7 +95,34 @@ func main() {
 	})
 	defer gaba.Close()
 
+	if *scenario == "list-custom-side" {
+		runCustomSide(opts)
+		return
+	}
+
 	if _, err := gaba.List(opts); err != nil && err != gaba.ErrCancelled {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+type focusedLabel struct {
+	*ui.Label
+	state *ui.ListState
+}
+
+func (f focusedLabel) Update(dt time.Duration) {
+	if f.state.Selected < len(f.state.Items) {
+		f.Text = f.state.Items[f.state.Selected].Text
+	}
+	f.Label.Update(dt)
+}
+
+func runCustomSide(opts gaba.ListOptions) {
+	s := gaba.NewListScreen(opts)
+	label := ui.NewLabel("", s.Title.Font, s.Title.Color)
+	label.Align = constants.TextAlignCenter
+	s.Side = focusedLabel{Label: label, state: s.List.State}
+	if err := gaba.Run(s); err != nil && err != gaba.ErrQuit {
 		fmt.Fprintln(os.Stderr, err)
 	}
 }

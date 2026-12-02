@@ -1,0 +1,362 @@
+package gabagool
+
+import (
+	"time"
+
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+	"github.com/veandco/go-sdl2/sdl"
+)
+
+type ListScreen struct {
+	Options   ListOptions
+	Title     *ui.Label
+	StatusBar *ui.StatusBar
+	List      *ui.List
+	Side      ui.Component
+	Footer    *ui.Footer
+	Help      ui.Component
+
+	help        *helpOverlay
+	showingHelp bool
+	image       *ui.Image
+	background  *listBackground
+	result      ListResult
+	cancelled   bool
+}
+
+func NewListScreen(opts ListOptions) *ListScreen {
+	if opts.MaxVisibleItems <= 0 {
+		opts.MaxVisibleItems = 9
+	}
+	state := ui.NewListState(opts.Items, opts.SelectedIndex, opts.VisibleStartIndex, opts.InitialMultiSelectMode)
+	state.PageSize = opts.MaxVisibleItems
+	state.OnReorder = opts.OnReorder
+	opts.SelectedIndex = state.Selected
+	if opts.SelectedIndex > 0 {
+		state.ScrollTo(opts.SelectedIndex)
+	}
+
+	titleFont := internal.Fonts.ExtraLargeFont
+	if opts.UseSmallTitle {
+		titleFont = internal.Fonts.LargeFont
+	}
+	title := ui.NewLabel(opts.Title, titleFont, internal.GetTheme().TextColor)
+	title.Align = opts.TitleAlign
+	title.Scroll = true
+
+	list := ui.NewList(state, internal.Fonts.SmallFont)
+	list.ItemSpacing = float32(opts.ItemSpacing)
+	list.InputDelay = opts.InputDelay
+	list.EmptyMessage = opts.EmptyMessage
+	list.EmptyColor = opts.EmptyMessageColor
+	list.MarqueeSpeed = opts.ScrollSpeed * 60
+	list.MarqueePause = time.Duration(opts.ScrollPauseTime) * time.Millisecond
+
+	s := &ListScreen{
+		Options:   opts,
+		Title:     title,
+		StatusBar: &ui.StatusBar{Options: opts.StatusBar},
+		List:      list,
+		Footer: &ui.Footer{
+			Items:        opts.FooterHelpItems,
+			Transparent:  true,
+			CenterSingle: len(opts.FooterHelpItems) == 1,
+		},
+		result: ListResult{
+			Items:    opts.Items,
+			Selected: []int{},
+			Action:   ListActionSelected,
+		},
+	}
+	s.background = &listBackground{screen: s}
+	if opts.ShowImages {
+		s.image = &ui.Image{}
+		s.Side = s.image
+	}
+	if opts.HelpButton != constants.VirtualButtonUnassigned {
+		s.help = newHelpOverlay(opts.HelpTitle, opts.HelpText, opts.HelpExitText)
+		s.Help = s.help
+	}
+	return s
+}
+
+func (s *ListScreen) state() *ui.ListState {
+	return s.List.State
+}
+
+func (s *ListScreen) Root() ui.Component {
+	s.Footer.Items = s.footerItems()
+	t := ui.T()
+	m := s.Options.Margins
+	content := ui.Column(t.TitleGap,
+		ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
+		ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
+		s.Footer,
+	)
+	layers := []ui.Component{
+		s.background,
+		ui.Inset(ui.Insets{Top: float32(m.Top), Right: float32(m.Right), Bottom: float32(m.Bottom), Left: float32(m.Left)}, content),
+	}
+	if s.Help != nil {
+		layers = append(layers, s.Help)
+	}
+	return ui.Layers(layers...)
+}
+
+func (s *ListScreen) side() ui.Component {
+	if s.Side == nil {
+		return nil
+	}
+	if s.image != nil && s.Side == ui.Component(s.image) {
+		st := s.state()
+		path := ""
+		if st.Selected >= 0 && st.Selected < len(st.Items) {
+			path = st.Items[st.Selected].ImageFilename
+		}
+		s.image.SetPath(path)
+		if path == "" {
+			return nil
+		}
+	}
+	return s.Side
+}
+
+func (s *ListScreen) footerItems() []FooterHelpItem {
+	st := s.state()
+	if !st.MultiSelect || len(st.Chosen) > 0 {
+		return s.Options.FooterHelpItems
+	}
+	filtered := make([]FooterHelpItem, 0, len(s.Options.FooterHelpItems))
+	for _, item := range s.Options.FooterHelpItems {
+		if !item.IsConfirmButton {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered
+}
+
+func (s *ListScreen) syncFocused() {
+	st := s.state()
+	for i := range s.Options.Items {
+		s.Options.Items[i].Focused = i == st.Selected
+	}
+}
+
+func (s *ListScreen) Tick(dt time.Duration) Outcome {
+	s.syncFocused()
+	return Outcome{}
+}
+
+func (s *ListScreen) Result() (*ListResult, error) {
+	s.syncFocused()
+	r := s.result
+	r.Items = s.Options.Items
+	if s.cancelled {
+		return &r, ErrCancelled
+	}
+	return &r, nil
+}
+
+func isDirection(b constants.VirtualButton) bool {
+	return b == constants.VirtualButtonUp || b == constants.VirtualButtonDown ||
+		b == constants.VirtualButtonLeft || b == constants.VirtualButtonRight
+}
+
+func (s *ListScreen) setShowingHelp(on bool) {
+	s.showingHelp = on
+	if s.help != nil {
+		s.help.ShowingHelp = on
+	}
+}
+
+func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
+	if !ev.Pressed {
+		return Outcome{}
+	}
+	st := s.state()
+	items := s.Options.Items
+
+	if s.showingHelp {
+		if ev.Repeat {
+			return Outcome{}
+		}
+		switch ev.Button {
+		case constants.VirtualButtonUp:
+			if s.help != nil {
+				s.help.scroll(-1)
+			}
+		case constants.VirtualButtonDown:
+			if s.help != nil {
+				s.help.scroll(1)
+			}
+		default:
+			s.setShowingHelp(false)
+		}
+		return Outcome{}
+	}
+
+	if st.Reorder && !isDirection(ev.Button) {
+		st.Reorder = false
+		return Outcome{}
+	}
+
+	if !st.MultiSelect && ev.Button == constants.VirtualButtonL1 && s.Options.OnL1 != nil {
+		s.jumpTo(s.Options.OnL1(st.Selected))
+		return Outcome{}
+	}
+	if !st.MultiSelect && ev.Button == constants.VirtualButtonR1 && s.Options.OnR1 != nil {
+		s.jumpTo(s.Options.OnR1(st.Selected))
+		return Outcome{}
+	}
+
+	if len(items) > 0 && s.List.HandleInput(ev) {
+		return Outcome{}
+	}
+	if ev.Repeat {
+		return Outcome{}
+	}
+	return s.handleButton(ev.Button)
+}
+
+func (s *ListScreen) jumpTo(i int) {
+	st := s.state()
+	if i < 0 || i >= len(s.Options.Items) {
+		return
+	}
+	st.Selected = i
+	st.ScrollTo(i)
+	st.UpdateSelectionState()
+	if s.Options.OnSelect != nil {
+		s.Options.OnSelect(i, &s.Options.Items[i])
+	}
+}
+
+func (s *ListScreen) finishWith(action ListAction) {
+	st := s.state()
+	s.result.Action = action
+	if len(s.Options.Items) == 0 {
+		return
+	}
+	if !st.MultiSelect {
+		s.result.Selected = []int{st.Selected}
+		s.result.VisiblePosition = st.Selected - st.VisibleStart
+		return
+	}
+	if indices := st.SelectedIndices(); len(indices) > 0 {
+		s.result.Selected = indices
+		s.result.VisiblePosition = indices[0] - st.VisibleStart
+	}
+}
+
+func (s *ListScreen) handleButton(button constants.VirtualButton) Outcome {
+	st := s.state()
+	o := s.Options
+	hasItems := len(o.Items) > 0
+	assigned := func(b constants.VirtualButton) bool {
+		return b != constants.VirtualButtonUnassigned && button == b
+	}
+
+	if !hasItems &&
+		button != constants.VirtualButtonB &&
+		button != constants.VirtualButtonMenu &&
+		button != o.ActionButton &&
+		button != o.SecondaryActionButton &&
+		button != o.TertiaryActionButton {
+		return Outcome{}
+	}
+
+	done := false
+
+	if button == constants.VirtualButtonA && hasItems {
+		if st.MultiSelect {
+			st.ToggleSelection(st.Selected)
+		} else {
+			done = true
+			s.result.Action = ListActionSelected
+			s.result.Selected = []int{st.Selected}
+			s.result.VisiblePosition = st.Selected - st.VisibleStart
+		}
+	}
+
+	if button == constants.VirtualButtonB && !o.DisableBackButton {
+		done = true
+		s.cancelled = true
+	}
+
+	if assigned(o.ActionButton) {
+		done = true
+		s.finishWith(ListActionTriggered)
+	}
+	if assigned(o.SecondaryActionButton) {
+		done = true
+		s.finishWith(ListActionSecondaryTriggered)
+	}
+	if assigned(o.TertiaryActionButton) {
+		done = true
+		s.finishWith(ListActionTertiaryTriggered)
+	}
+
+	if assigned(o.HelpButton) {
+		s.setShowingHelp(!s.showingHelp)
+	}
+
+	if assigned(o.MultiSelectConfirmButton) && st.MultiSelect && hasItems {
+		if indices := st.SelectedIndices(); len(indices) > 0 {
+			done = true
+			s.result.Action = ListActionSelected
+			s.result.Selected = indices
+			s.result.VisiblePosition = indices[0] - st.VisibleStart
+		}
+	}
+
+	if assigned(o.MultiSelectButton) && hasItems {
+		st.ToggleMultiSelect()
+	}
+
+	if assigned(o.ReorderButton) && hasItems && !o.Items[st.Selected].NotReorderable {
+		st.Reorder = !st.Reorder
+	}
+
+	if assigned(o.SelectAllButton) && st.MultiSelect && hasItems {
+		st.SelectAll()
+	}
+	if assigned(o.DeselectAllButton) && st.MultiSelect && hasItems {
+		st.DeselectAll()
+	}
+
+	return Outcome{Done: done}
+}
+
+type listBackground struct {
+	screen *ListScreen
+	rect   sdl.FRect
+}
+
+func (b *listBackground) filename() string {
+	s := b.screen
+	st := s.state()
+	if !s.Options.ShowImages || st.Selected < 0 || st.Selected >= len(st.Items) {
+		return ""
+	}
+	return st.Items[st.Selected].BackgroundFilename
+}
+
+func (b *listBackground) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
+
+func (b *listBackground) Layout(r sdl.FRect) { b.rect = r }
+
+func (b *listBackground) Update(dt time.Duration) {}
+
+func (b *listBackground) Draw(d *ui.Drawer) {
+	if f := b.filename(); f != "" {
+		if tex := internal.LoadImageCached(internal.RendererOf(d), f); tex != nil {
+			d.Copy(tex, nil, b.rect)
+		}
+		return
+	}
+	if w := internal.GetWindow(); w != nil && w.Background != nil {
+		d.Copy(w.Background, nil, b.rect)
+	}
+}

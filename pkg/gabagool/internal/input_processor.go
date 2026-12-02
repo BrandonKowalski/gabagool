@@ -265,6 +265,20 @@ func (ip *Processor) ProcessSDLEvent(event sdl.Event) *Event {
 		return evt
 	}
 
+	return ip.processOne(event)
+}
+
+func (ip *Processor) ProcessSDLEventAll(event sdl.Event) []*Event {
+	var out []*Event
+	if evt := ip.processOne(event); evt != nil {
+		out = append(out, evt)
+	}
+	out = append(out, ip.eventQueue...)
+	ip.eventQueue = nil
+	return out
+}
+
+func (ip *Processor) processOne(event sdl.Event) *Event {
 	logger := GetInternalLogger()
 
 	switch e := event.(type) {

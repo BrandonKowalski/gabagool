@@ -134,6 +134,9 @@ func Split(left, right Component, rightFraction float32) *SplitBox {
 
 func (s *SplitBox) Measure(c Constraints) Size {
 	l := s.left.Measure(c)
+	if s.right == nil {
+		return l
+	}
 	r := s.right.Measure(c)
 	w := l.W + r.W
 	if c.MaxW != Unbounded {
@@ -143,6 +146,10 @@ func (s *SplitBox) Measure(c Constraints) Size {
 }
 
 func (s *SplitBox) Layout(r sdl.FRect) {
+	if s.right == nil {
+		s.left.Layout(r)
+		return
+	}
 	rw := r.W * s.rightFraction
 	s.left.Layout(sdl.FRect{X: r.X, Y: r.Y, W: r.W - rw, H: r.H})
 	s.right.Layout(sdl.FRect{X: r.X + r.W - rw, Y: r.Y, W: rw, H: r.H})
@@ -150,12 +157,16 @@ func (s *SplitBox) Layout(r sdl.FRect) {
 
 func (s *SplitBox) Update(dt time.Duration) {
 	s.left.Update(dt)
-	s.right.Update(dt)
+	if s.right != nil {
+		s.right.Update(dt)
+	}
 }
 
 func (s *SplitBox) Draw(d *Drawer) {
 	s.left.Draw(d)
-	s.right.Draw(d)
+	if s.right != nil {
+		s.right.Draw(d)
+	}
 }
 
 type InsetBox struct {

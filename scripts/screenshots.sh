@@ -4,7 +4,7 @@ OUTDIR="${1:?usage: screenshots.sh OUTDIR}"
 mkdir -p "$OUTDIR"
 go build -o "$OUTDIR/.gallery" ./examples/gallery || exit 1
 missing=0
-for scenario in list-basic list-scrolled list-long-text list-multiselect list-empty list-images list-statusbar-footer; do
+for scenario in list-basic list-scrolled list-long-text list-multiselect list-empty list-images list-statusbar-footer list-custom-side; do
   for res in 640x480 1024x768 1280x720; do
     w=${res%x*}
     h=${res#*x}

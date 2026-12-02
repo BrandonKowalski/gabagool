@@ -450,3 +450,18 @@ func TestDrawClipsToListRect(t *testing.T) {
 		t.Fatal("nothing drawn")
 	}
 }
+
+func TestDrawLeavesPartialRowBelowLastPageRowEmpty(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 600, 300)
+	l := newTestList(t, 30, 0)
+	l.Layout(sdl.FRect{W: 600, H: 150})
+	settle(l)
+	l.Draw(d)
+	if litPixels(t, d, sdl.Rect{X: 0, Y: 120, W: 600, H: 30}) != 0 {
+		t.Fatal("drew a partial row below the page")
+	}
+	if litPixels(t, d, sdl.Rect{X: 0, Y: 60, W: 600, H: 60}) == 0 {
+		t.Fatal("second row not drawn")
+	}
+}

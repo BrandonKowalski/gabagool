@@ -233,12 +233,16 @@ func (l *List) Draw(d *Drawer) {
 	if l.Font == nil || l.rect.W <= 0 || l.rect.H <= 0 {
 		return
 	}
-	d.PushClip(l.rect)
 	if len(l.State.Items) == 0 {
+		d.PushClip(l.rect)
 		l.drawEmpty(d)
-	} else {
-		l.drawRows(d)
+		d.PopClip()
+		return
 	}
+	clip := l.rect
+	clip.H = min(clip.H, float32(max(l.State.PageSize, 1))*l.RowPitch())
+	d.PushClip(clip)
+	l.drawRows(d)
 	d.PopClip()
 }
 

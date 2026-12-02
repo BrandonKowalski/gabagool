@@ -87,3 +87,12 @@ func TestFooterSplitMatchesLegacyCounts(t *testing.T) {
 		t.Fatalf("explicit left %d right %d", len(left), len(right))
 	}
 }
+
+func TestFooterRectIsLaidOutRect(t *testing.T) {
+	f := &Footer{}
+	r := sdl.FRect{X: 1, Y: 2, W: 3, H: 4}
+	f.Layout(r)
+	if f.Rect() != r {
+		t.Fatalf("%+v", f.Rect())
+	}
+}

@@ -1,8 +1,11 @@
 package gabagool
 
 import (
+	"time"
+
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
 	"github.com/veandco/go-sdl2/ttf"
 )
@@ -29,8 +32,10 @@ type helpOverlay struct {
 
 // newHelpOverlay creates a help overlay with the given title, content lines, and exit instruction text.
 func newHelpOverlay(title string, lines []string, exitText string) *helpOverlay {
-	window := internal.GetWindow()
-	width, height := window.GetWidth(), window.GetHeight()
+	var width, height int32
+	if window := internal.GetWindow(); window != nil {
+		width, height = window.GetWidth(), window.GetHeight()
+	}
 
 	if title == "" {
 		title = "Help"
@@ -238,4 +243,22 @@ func (h *helpOverlay) toggle() {
 	if h.ShowingHelp {
 		h.ScrollOffset = 0
 	}
+}
+
+func (h *helpOverlay) Measure(c ui.Constraints) ui.Size {
+	return ui.Size{}
+}
+
+func (h *helpOverlay) Layout(r sdl.FRect) {
+	h.Width, h.Height = int32(r.W), int32(r.H)
+	h.calculateMaxScroll()
+}
+
+func (h *helpOverlay) Update(dt time.Duration) {}
+
+func (h *helpOverlay) Draw(d *ui.Drawer) {
+	if !h.ShowingHelp {
+		return
+	}
+	h.render(internal.RendererOf(d), internal.Fonts.SmallFont)
 }

@@ -1,0 +1,461 @@
+package gabagool
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+	"github.com/veandco/go-sdl2/sdl"
+)
+
+const testFrame = 16 * time.Millisecond
+
+func useTestUI(t *testing.T) {
+	t.Helper()
+	prevTheme := internal.GetTheme()
+	prevFonts := internal.Fonts
+	internal.SetTheme(internal.DefaultTheme())
+	internal.Fonts.SmallFont = internal.LoadTestFont(18)
+	internal.Fonts.MediumFont = internal.LoadTestFont(20)
+	internal.Fonts.LargeFont = internal.LoadTestFont(24)
+	internal.Fonts.ExtraLargeFont = internal.LoadTestFont(28)
+	t.Cleanup(func() {
+		internal.SetTheme(prevTheme)
+		internal.Fonts = prevFonts
+	})
+}
+
+func testItems(n int) []MenuItem {
+	out := make([]MenuItem, n)
+	for i := range out {
+		out[i] = MenuItem{Text: fmt.Sprintf("Item %d", i)}
+	}
+	return out
+}
+
+func testOptions(n int) ListOptions {
+	opts := DefaultListOptions("Title", testItems(n))
+	opts.InputDelay = 0
+	return opts
+}
+
+func newTestScreen(t *testing.T, opts ListOptions) *ListScreen {
+	t.Helper()
+	useTestUI(t)
+	s := NewListScreen(opts)
+	layoutFrame(s, 640, 480)
+	return s
+}
+
+func layoutFrame(s *ListScreen, w, h float32) {
+	s.Tick(testFrame)
+	root := s.Root()
+	root.Layout(sdl.FRect{W: w, H: h})
+	root.Update(testFrame)
+}
+
+func pressButton(s *ListScreen, b constants.VirtualButton) Outcome {
+	o := s.HandleInput(ui.Event{Button: b, Pressed: true})
+	s.HandleInput(ui.Event{Button: b})
+	layoutFrame(s, 640, 480)
+	return o
+}
+
+func TestAReturnsSelectedSingle(t *testing.T) {
+	s := newTestScreen(t, testOptions(5))
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonDown)
+	if o := pressButton(s, constants.VirtualButtonA); !o.Done || o.Err != nil {
+		t.Fatalf("%+v", o)
+	}
+	res, err := s.Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Action != ListActionSelected || !reflect.DeepEqual(res.Selected, []int{2}) || res.VisiblePosition != 2 {
+		t.Fatalf("%+v", res)
+	}
+	for i, item := range res.Items {
+		if item.Focused != (i == 2) {
+			t.Fatalf("item %d focused %v", i, item.Focused)
+		}
+	}
+}
+
+func TestFocusedTracksSelectionEveryFrame(t *testing.T) {
+	opts := testOptions(5)
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	for i := range opts.Items {
+		if opts.Items[i].Focused != (i == 1) {
+			t.Fatalf("item %d focused %v", i, opts.Items[i].Focused)
+		}
+	}
+}
+
+func TestBCancelsWithReorderedItems(t *testing.T) {
+	opts := testOptions(5)
+	opts.ReorderButton = constants.VirtualButtonSelect
+	var moves [][2]int
+	opts.OnReorder = func(from, to int) { moves = append(moves, [2]int{from, to}) }
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonSelect)
+	pressButton(s, constants.VirtualButtonDown)
+	if o := pressButton(s, constants.VirtualButtonB); o.Done {
+		t.Fatal("first B should only leave reorder mode")
+	}
+	if o := pressButton(s, constants.VirtualButtonB); !o.Done {
+		t.Fatal("second B should cancel")
+	}
+	res, err := s.Result()
+	if err != ErrCancelled {
+		t.Fatalf("err %v", err)
+	}
+	if res.Items[0].Text != "Item 1" || res.Items[1].Text != "Item 0" {
+		t.Fatalf("%+v", res.Items)
+	}
+	if !reflect.DeepEqual(moves, [][2]int{{0, 1}}) {
+		t.Fatalf("%v", moves)
+	}
+}
+
+func TestDisableBackButtonIgnoresB(t *testing.T) {
+	opts := testOptions(3)
+	opts.DisableBackButton = true
+	s := newTestScreen(t, opts)
+	if o := pressButton(s, constants.VirtualButtonB); o.Done {
+		t.Fatal("B ended the screen")
+	}
+	if _, err := s.Result(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActionButtonsSetActionAndSelection(t *testing.T) {
+	cases := []struct {
+		button constants.VirtualButton
+		action ListAction
+	}{
+		{constants.VirtualButtonX, ListActionTriggered},
+		{constants.VirtualButtonY, ListActionSecondaryTriggered},
+		{constants.VirtualButtonMenu, ListActionTertiaryTriggered},
+	}
+	for _, c := range cases {
+		opts := testOptions(5)
+		opts.ActionButton = constants.VirtualButtonX
+		opts.SecondaryActionButton = constants.VirtualButtonY
+		opts.TertiaryActionButton = constants.VirtualButtonMenu
+		s := newTestScreen(t, opts)
+		pressButton(s, constants.VirtualButtonDown)
+		if o := pressButton(s, c.button); !o.Done {
+			t.Fatalf("%v did not end", c.button)
+		}
+		res, err := s.Result()
+		if err != nil || res.Action != c.action || !reflect.DeepEqual(res.Selected, []int{1}) || res.VisiblePosition != 1 {
+			t.Fatalf("%v: %+v %v", c.button, res, err)
+		}
+	}
+}
+
+func TestActionButtonInMultiSelectReturnsChosen(t *testing.T) {
+	opts := testOptions(5)
+	opts.InitialMultiSelectMode = true
+	opts.ActionButton = constants.VirtualButtonX
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonA)
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonA)
+	pressButton(s, constants.VirtualButtonX)
+	res, _ := s.Result()
+	if res.Action != ListActionTriggered || !reflect.DeepEqual(res.Selected, []int{1, 3}) || res.VisiblePosition != 1 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestMultiSelectConfirmRequiresChoice(t *testing.T) {
+	opts := testOptions(5)
+	opts.InitialMultiSelectMode = true
+	s := newTestScreen(t, opts)
+	if o := pressButton(s, constants.VirtualButtonStart); o.Done {
+		t.Fatal("confirm with nothing chosen ended the screen")
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonA)
+	pressButton(s, constants.VirtualButtonUp)
+	pressButton(s, constants.VirtualButtonUp)
+	pressButton(s, constants.VirtualButtonA)
+	if o := pressButton(s, constants.VirtualButtonStart); !o.Done {
+		t.Fatal("confirm did not end")
+	}
+	res, err := s.Result()
+	if err != nil || res.Action != ListActionSelected || !reflect.DeepEqual(res.Selected, []int{0, 2}) || res.VisiblePosition != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestMultiSelectToggleAndSelectAll(t *testing.T) {
+	opts := testOptions(4)
+	opts.MultiSelectButton = constants.VirtualButtonSelect
+	opts.SelectAllButton = constants.VirtualButtonL2
+	opts.DeselectAllButton = constants.VirtualButtonR2
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonSelect)
+	if !s.List.State.MultiSelect {
+		t.Fatal("multi-select not entered")
+	}
+	pressButton(s, constants.VirtualButtonL2)
+	if len(s.List.State.SelectedIndices()) != 4 {
+		t.Fatalf("%v", s.List.State.SelectedIndices())
+	}
+	pressButton(s, constants.VirtualButtonR2)
+	if len(s.List.State.SelectedIndices()) != 0 {
+		t.Fatalf("%v", s.List.State.SelectedIndices())
+	}
+}
+
+func TestNonDirectionalExitsReorderWithoutAction(t *testing.T) {
+	opts := testOptions(5)
+	opts.ReorderButton = constants.VirtualButtonSelect
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonSelect)
+	if !s.List.State.Reorder {
+		t.Fatal("reorder not entered")
+	}
+	if o := pressButton(s, constants.VirtualButtonA); o.Done {
+		t.Fatal("A in reorder mode ended the screen")
+	}
+	if s.List.State.Reorder {
+		t.Fatal("still in reorder mode")
+	}
+	if o := pressButton(s, constants.VirtualButtonA); !o.Done {
+		t.Fatal("A after reorder did not select")
+	}
+}
+
+func TestOnL1MovesSelectionAndCallsOnSelect(t *testing.T) {
+	opts := testOptions(10)
+	var calls []int
+	opts.OnSelect = func(i int, item *MenuItem) {
+		if item.Text != fmt.Sprintf("Item %d", i) {
+			t.Fatalf("item %q for %d", item.Text, i)
+		}
+		calls = append(calls, i)
+	}
+	opts.OnL1 = func(sel int) int { return sel + 3 }
+	opts.OnR1 = func(sel int) int { return sel - 1 }
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonL1)
+	if s.List.State.Selected != 3 {
+		t.Fatalf("selected %d", s.List.State.Selected)
+	}
+	pressButton(s, constants.VirtualButtonR1)
+	if s.List.State.Selected != 2 {
+		t.Fatalf("selected %d", s.List.State.Selected)
+	}
+	if !reflect.DeepEqual(calls, []int{3, 2}) {
+		t.Fatalf("%v", calls)
+	}
+}
+
+func TestOnL1OutOfRangeIsIgnored(t *testing.T) {
+	opts := testOptions(3)
+	called := false
+	opts.OnSelect = func(int, *MenuItem) { called = true }
+	opts.OnL1 = func(int) int { return 99 }
+	s := newTestScreen(t, opts)
+	if o := pressButton(s, constants.VirtualButtonL1); o.Done {
+		t.Fatal("L1 ended the screen")
+	}
+	if s.List.State.Selected != 0 || called {
+		t.Fatalf("selected %d called %v", s.List.State.Selected, called)
+	}
+}
+
+func TestNavigationDoesNotCallOnSelect(t *testing.T) {
+	opts := testOptions(5)
+	called := false
+	opts.OnSelect = func(int, *MenuItem) { called = true }
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	if called {
+		t.Fatal("OnSelect called on navigation")
+	}
+}
+
+func TestHelpOverlaySwallowsInput(t *testing.T) {
+	opts := testOptions(30)
+	opts.HelpButton = constants.VirtualButtonMenu
+	opts.HelpText = make([]string, 40)
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonMenu)
+	if !s.showingHelp {
+		t.Fatal("help not shown")
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
+	if s.List.State.Selected != 0 {
+		t.Fatalf("list moved under help: %d", s.List.State.Selected)
+	}
+	if !s.showingHelp || s.help.ScrollOffset == 0 {
+		t.Fatalf("help showing %v scroll %d", s.showingHelp, s.help.ScrollOffset)
+	}
+	if o := pressButton(s, constants.VirtualButtonA); o.Done {
+		t.Fatal("A under help ended the screen")
+	}
+	if s.showingHelp {
+		t.Fatal("help still shown")
+	}
+	if o := pressButton(s, constants.VirtualButtonA); !o.Done {
+		t.Fatal("A after help did not select")
+	}
+}
+
+func TestFooterHidesConfirmWhenNothingChosen(t *testing.T) {
+	opts := testOptions(3)
+	opts.InitialMultiSelectMode = true
+	opts.FooterHelpItems = []FooterHelpItem{
+		{ButtonName: "B", HelpText: "Back"},
+		{ButtonName: "Start", HelpText: "Confirm", IsConfirmButton: true},
+	}
+	s := newTestScreen(t, opts)
+	if len(s.Footer.Items) != 1 || s.Footer.Items[0].ButtonName != "B" {
+		t.Fatalf("%+v", s.Footer.Items)
+	}
+	pressButton(s, constants.VirtualButtonA)
+	if len(s.Footer.Items) != 2 {
+		t.Fatalf("%+v", s.Footer.Items)
+	}
+}
+
+func TestLegacyScrollSpeedMapsToPixelsPerSecond(t *testing.T) {
+	useTestUI(t)
+	s := NewListScreen(DefaultListOptions("t", nil))
+	if s.List.MarqueeSpeed != 240 {
+		t.Fatalf("%v", s.List.MarqueeSpeed)
+	}
+	if s.List.MarqueePause != 1250*time.Millisecond {
+		t.Fatalf("%v", s.List.MarqueePause)
+	}
+}
+
+func TestFooterSitsInsideWindowWithZeroMargins(t *testing.T) {
+	opts := testOptions(30)
+	opts.Margins = internal.Padding{}
+	opts.FooterHelpItems = []FooterHelpItem{{ButtonName: "A", HelpText: "Select"}, {ButtonName: "B", HelpText: "Back"}}
+	s := newTestScreen(t, opts)
+	r := s.Footer.Rect()
+	if r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > 640 || r.Y+r.H > 480 {
+		t.Fatalf("footer %+v outside 640x480", r)
+	}
+}
+
+func TestBackgroundFilenameReplacesThemeOnlyWithShowImages(t *testing.T) {
+	opts := testOptions(3)
+	opts.Items[1].BackgroundFilename = "bg.png"
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	if got := s.background.filename(); got != "" {
+		t.Fatalf("without ShowImages %q", got)
+	}
+	opts.ShowImages = true
+	s = newTestScreen(t, opts)
+	if got := s.background.filename(); got != "" {
+		t.Fatalf("item 0 %q", got)
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	if got := s.background.filename(); got != "bg.png" {
+		t.Fatalf("item 1 %q", got)
+	}
+}
+
+func TestSideImageFollowsFocusedItem(t *testing.T) {
+	opts := testOptions(3)
+	opts.ShowImages = true
+	opts.Items[0].ImageFilename = "a.png"
+	opts.Items[1].ImageFilename = "b.png"
+	s := newTestScreen(t, opts)
+	if s.side() == nil || s.image.Path != "a.png" {
+		t.Fatalf("side %v path %q", s.side(), s.image.Path)
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	if s.image.Path != "b.png" {
+		t.Fatalf("path %q", s.image.Path)
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	if s.side() != nil {
+		t.Fatal("item without image still reserves the side")
+	}
+}
+
+func TestNoSideWithoutShowImages(t *testing.T) {
+	opts := testOptions(3)
+	opts.Items[0].ImageFilename = "a.png"
+	s := newTestScreen(t, opts)
+	if s.Side != nil || s.side() != nil {
+		t.Fatal("side shown without ShowImages")
+	}
+}
+
+func TestEmptyListShowsMessageAndOnlyBackWorks(t *testing.T) {
+	opts := testOptions(0)
+	opts.EmptyMessage = "Nothing"
+	s := newTestScreen(t, opts)
+	if s.List.EmptyMessage != "Nothing" {
+		t.Fatalf("%q", s.List.EmptyMessage)
+	}
+	for _, b := range []constants.VirtualButton{constants.VirtualButtonA, constants.VirtualButtonDown, constants.VirtualButtonStart} {
+		if o := pressButton(s, b); o.Done {
+			t.Fatalf("%v ended empty list", b)
+		}
+	}
+	if o := pressButton(s, constants.VirtualButtonB); !o.Done {
+		t.Fatal("B did not cancel")
+	}
+	if _, err := s.Result(); err != ErrCancelled {
+		t.Fatal(err)
+	}
+}
+
+func TestVisiblePositionIsRelativeToVisibleStart(t *testing.T) {
+	opts := testOptions(30)
+	opts.SelectedIndex = 17
+	s := newTestScreen(t, opts)
+	start := s.List.State.VisibleStart
+	if start == 0 {
+		t.Fatal("list did not scroll to the selection")
+	}
+	pressButton(s, constants.VirtualButtonA)
+	res, _ := s.Result()
+	if res.VisiblePosition != 17-start || !reflect.DeepEqual(res.Selected, []int{17}) {
+		t.Fatalf("%+v start %d", res, start)
+	}
+}
+
+func TestVisibleStartIndexIsRestored(t *testing.T) {
+	opts := testOptions(30)
+	opts.SelectedIndex = 6
+	opts.VisibleStartIndex = 4
+	s := newTestScreen(t, opts)
+	if s.List.State.VisibleStart != 4 {
+		t.Fatalf("visible start %d", s.List.State.VisibleStart)
+	}
+}
+
+func TestRepeatEventsMoveTheList(t *testing.T) {
+	opts := testOptions(10)
+	opts.InputDelay = time.Hour
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
+	if s.List.State.Selected != 3 {
+		t.Fatalf("selected %d", s.List.State.Selected)
+	}
+}

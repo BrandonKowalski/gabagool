@@ -91,3 +91,16 @@ func TestLayersGiveEveryChildTheFullRect(t *testing.T) {
 		t.Fatalf("%+v %+v", a.got, b.got)
 	}
 }
+
+func TestSplitWithNilRightGivesLeftFullWidth(t *testing.T) {
+	l := &fixed{size: Size{W: 30, H: 40}}
+	s := Split(l, nil, 0.25)
+	s.Layout(sdl.FRect{X: 10, Y: 20, W: 200, H: 80})
+	if l.got != (sdl.FRect{X: 10, Y: 20, W: 200, H: 80}) {
+		t.Fatalf("%+v", l.got)
+	}
+	if got := s.Measure(Constraints{MaxW: Unbounded, MaxH: Unbounded}); got != (Size{W: 30, H: 40}) {
+		t.Fatalf("%+v", got)
+	}
+	s.Update(0)
+}
