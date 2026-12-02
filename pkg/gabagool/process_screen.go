@@ -157,25 +157,22 @@ func (s *ProcessScreen[T]) Tick(dt time.Duration) Outcome {
 			results <- processResult[T]{value: value, err: err}
 		}(s.fn, s.results)
 	}
-	if s.poll() {
-		s.finishedAt = s.now()
-	}
+	s.poll()
 	if s.finished && s.now().Sub(s.finishedAt) > processLinger {
 		return Outcome{Done: true}
 	}
 	return Outcome{}
 }
 
-func (s *ProcessScreen[T]) poll() bool {
+func (s *ProcessScreen[T]) poll() {
 	if s.finished {
-		return false
+		return
 	}
 	select {
 	case r := <-s.results:
 		s.value, s.err, s.finished = r.value, r.err, true
-		return true
+		s.finishedAt = s.now()
 	default:
-		return false
 	}
 }
 

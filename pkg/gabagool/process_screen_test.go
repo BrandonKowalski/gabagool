@@ -131,6 +131,31 @@ func TestProcessEndsAfter350ms(t *testing.T) {
 	}
 }
 
+func TestProcessLingersWhenResultReadEarly(t *testing.T) {
+	h := newProcessHarness(t, ProcessMessageOptions{})
+	h.startFn(t)
+	t0 := h.now
+	h.release <- processReply{value: 7}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if v, _ := h.s.Result(); v == 7 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("fn result never arrived")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	h.now = t0.Add(350 * time.Millisecond)
+	if o := h.s.Tick(0); o.Done || o.Err != nil {
+		t.Fatalf("ended at 350ms %+v", o)
+	}
+	h.now = t0.Add(351 * time.Millisecond)
+	if o := h.s.Tick(0); !o.Done || o.Err != nil {
+		t.Fatalf("not done at 351ms %+v", o)
+	}
+}
+
 func TestProcessCancel(t *testing.T) {
 	h := newProcessHarness(t, ProcessMessageOptions{CancelButton: constants.VirtualButtonB})
 	h.startFn(t)
