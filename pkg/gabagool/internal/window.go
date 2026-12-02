@@ -154,7 +154,7 @@ func initWindowWithSize(title string, width, height int32, displayBackground boo
 		}
 	}
 
-	atlas, err := NewShapeAtlas(renderer, 64)
+	atlas, err := NewShapeAtlas(renderer)
 	if err != nil {
 		GetInternalLogger().Error("Failed to create shape atlas", "error", err)
 	} else {
