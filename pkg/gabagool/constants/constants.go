@@ -56,6 +56,12 @@ const (
 	// DisableJoystickInputEnvVar suppresses SDL raw joystick events (buttons, axes, hats)
 	// when set to "1" or "true".
 	DisableJoystickInputEnvVar = "DISABLE_JOYSTICK_INPUT"
+
+	// ScreenshotPathEnvVar sets the PNG output path for frame capture (dev mode only).
+	ScreenshotPathEnvVar = "SCREENSHOT_PATH"
+
+	// ScreenshotFrameEnvVar sets which presented frame is captured (default 30).
+	ScreenshotFrameEnvVar = "SCREENSHOT_FRAME"
 )
 
 // IsDevMode returns true if running in development mode (ENVIRONMENT=DEV).

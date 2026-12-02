@@ -28,6 +28,7 @@ type Window struct {
 	canvas             *sdl.Texture // intermediate render target for rotation (nil when OrientationNormal)
 	physW, physH       int32        // physical screen dimensions
 	logicalW, logicalH int32        // logical canvas dimensions (swapped for 90/270°)
+	capture            frameCapture
 }
 
 func initWindow(title string, displayBackground bool, winOpts WindowOptions, orientation DisplayOrientation) *Window {
@@ -258,11 +259,13 @@ func (w *Window) PresentFrame() {
 		}
 		w.Renderer.CopyEx(w.canvas, nil, &dst, float64(w.orientation), nil, sdl.FLIP_NONE)
 
+		w.capture.afterFrame(w.Renderer)
 		w.Renderer.Present()
 
 		// Restore the canvas as render target for the next frame.
 		w.Renderer.SetRenderTarget(w.canvas)
 	} else {
+		w.capture.afterFrame(w.Renderer)
 		w.Renderer.Present()
 	}
 }
