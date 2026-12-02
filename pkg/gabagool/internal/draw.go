@@ -55,6 +55,10 @@ func (d *Drawer) Copy(tex *sdl.Texture, src *sdl.Rect, dst sdl.FRect) {
 	if d.clipEmpty() {
 		return
 	}
+	if unscaled(tex, src, dst) {
+		dst.X = float32(math.Round(float64(dst.X)))
+		dst.Y = float32(math.Round(float64(dst.Y)))
+	}
 	if d.floatOK {
 		err := d.copyF(tex, src, &dst)
 		if err == nil {
@@ -64,6 +68,20 @@ func (d *Drawer) Copy(tex *sdl.Texture, src *sdl.Rect, dst sdl.FRect) {
 	}
 	rect := RoundFRect(dst)
 	_ = d.renderer.Copy(tex, src, &rect)
+}
+
+func unscaled(tex *sdl.Texture, src *sdl.Rect, dst sdl.FRect) bool {
+	var w, h int32
+	if src != nil {
+		w, h = src.W, src.H
+	} else {
+		_, _, tw, th, err := tex.Query()
+		if err != nil {
+			return false
+		}
+		w, h = tw, th
+	}
+	return dst.W == float32(w) && dst.H == float32(h)
 }
 
 func (d *Drawer) FillRect(dst sdl.FRect, c sdl.Color) {
