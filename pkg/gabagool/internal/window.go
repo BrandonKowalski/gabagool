@@ -230,6 +230,18 @@ func (window *Window) RenderBackground() {
 // when VSync is not available. Use this instead of renderer.Present().
 // When a rotation orientation is set, this rotates the canvas texture onto the screen.
 func (w *Window) Present() {
+	w.PresentFrame()
+
+	if !w.hasVSync {
+		now := sdl.GetTicks64()
+		if elapsed := now - w.lastPresentTime; elapsed < 16 {
+			sdl.Delay(uint32(16 - elapsed))
+		}
+		w.lastPresentTime = sdl.GetTicks64()
+	}
+}
+
+func (w *Window) PresentFrame() {
 	if w.canvas != nil {
 		// Switch to screen as render target, clear it, then blit the canvas with rotation.
 		w.Renderer.SetRenderTarget(nil)
@@ -253,14 +265,18 @@ func (w *Window) Present() {
 	} else {
 		w.Renderer.Present()
 	}
+}
 
-	if !w.hasVSync {
-		now := sdl.GetTicks64()
-		if elapsed := now - w.lastPresentTime; elapsed < 16 {
-			sdl.Delay(uint32(16 - elapsed))
-		}
-		w.lastPresentTime = sdl.GetTicks64()
+func (w *Window) HasVSync() bool {
+	return w.hasVSync
+}
+
+func (w *Window) RefreshRate() int {
+	mode, err := sdl.GetCurrentDisplayMode(0)
+	if err != nil {
+		return 0
 	}
+	return int(mode.RefreshRate)
 }
 
 func ResetBackground() {
