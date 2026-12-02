@@ -23,6 +23,30 @@ var scenarios = []string{
 	"list-images",
 	"list-statusbar-footer",
 	"list-custom-side",
+	"kb-general",
+	"kb-url-5",
+	"kb-url-10",
+	"kb-numeric",
+}
+
+func runKeyboard(name string) bool {
+	var err error
+	switch name {
+	case "kb-general":
+		_, err = gaba.Keyboard("Hello", "Close")
+	case "kb-url-5":
+		_, err = gaba.Keyboard("Hello", "Close", gaba.KeyboardLayoutURL)
+	case "kb-url-10":
+		_, err = gaba.URLKeyboard("Hello", "Close")
+	case "kb-numeric":
+		_, err = gaba.Keyboard("123", "Close", gaba.KeyboardLayoutNumeric)
+	default:
+		return false
+	}
+	if err != nil && err != gaba.ErrCancelled {
+		fmt.Fprintln(os.Stderr, err)
+	}
+	return true
 }
 
 func items(n int) []gaba.MenuItem {
@@ -83,7 +107,8 @@ func main() {
 	flag.Parse()
 
 	opts, ok := listOptions(*scenario)
-	if !ok {
+	isKeyboard := strings.HasPrefix(*scenario, "kb-")
+	if !ok && !isKeyboard {
 		fmt.Fprintf(os.Stderr, "unknown scenario %q\n", *scenario)
 		os.Exit(2)
 	}
@@ -94,6 +119,14 @@ func main() {
 		IsNextUI:       false,
 	})
 	defer gaba.Close()
+
+	if isKeyboard {
+		if !runKeyboard(*scenario) {
+			fmt.Fprintf(os.Stderr, "unknown scenario %q\n", *scenario)
+			os.Exit(2)
+		}
+		return
+	}
 
 	if *scenario == "list-custom-side" {
 		runCustomSide(opts)

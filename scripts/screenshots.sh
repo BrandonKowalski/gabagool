@@ -17,5 +17,18 @@ for scenario in list-basic list-scrolled list-long-text list-multiselect list-em
     fi
   done
 done
+for scenario in kb-general kb-url-5 kb-url-10 kb-numeric; do
+  for res in 640x480 720x720 1024x768 1280x720; do
+    w=${res%x*}
+    h=${res#*x}
+    out="$OUTDIR/$scenario-$res.png"
+    rm -f "$out"
+    ENVIRONMENT=DEV WINDOW_WIDTH=$w WINDOW_HEIGHT=$h SCREENSHOT_PATH="$out" "$OUTDIR/.gallery" -scenario "$scenario"
+    if [ ! -f "$out" ]; then
+      echo "missing $out" >&2
+      missing=1
+    fi
+  done
+done
 rm -f "$OUTDIR/.gallery"
 exit $missing
