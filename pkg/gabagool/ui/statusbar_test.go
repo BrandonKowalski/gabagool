@@ -10,7 +10,7 @@ import (
 func TestStatusBarUsesTextCache(t *testing.T) {
 	useTestTheme(t)
 	d := newTestDrawer(t, 320, 60)
-	sb := &StatusBar{Options: StatusBarOptions{Enabled: true, ShowTime: true, Icons: []StatusBarIcon{{Text: "W"}}}}
+	sb := &StatusBar{Options: StatusBarOptions{Enabled: true, Icons: []StatusBarIcon{{Text: "W"}, {Text: "X"}}}}
 	sb.Layout(sdl.FRect{W: 320, H: 60})
 	before := internal.TextCacheLen()
 	sb.Draw(d)

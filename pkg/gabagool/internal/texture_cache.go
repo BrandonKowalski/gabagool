@@ -84,3 +84,20 @@ func (c *TextureCache) Destroy() {
 	c.textures = make(map[string]*sdl.Texture)
 	c.order = c.order[:0]
 }
+
+func (c *TextureCache) Remove(key string) {
+	texture, exists := c.textures[key]
+	if !exists {
+		return
+	}
+	for i, k := range c.order {
+		if k == key {
+			c.order = append(c.order[:i], c.order[i+1:]...)
+			break
+		}
+	}
+	delete(c.textures, key)
+	if texture != nil {
+		texture.Destroy()
+	}
+}

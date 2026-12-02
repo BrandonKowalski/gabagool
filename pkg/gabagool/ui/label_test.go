@@ -130,18 +130,41 @@ func TestImagesWithSamePathShareOneLoadedTexture(t *testing.T) {
 	}
 }
 
-func TestImageMissingFileIsNotRetried(t *testing.T) {
+func TestImageRetriesMissingFileAfterOneSecond(t *testing.T) {
 	d := newTestDrawer(t, 64, 64)
+	now := time.Unix(1000, 0)
+	restore := internal.SetImageClock(func() time.Time { return now })
+	t.Cleanup(restore)
+	path := filepath.Join(t.TempDir(), "late.png")
 	loads := internal.ImageLoadCount()
-	for n := 0; n < 3; n++ {
-		i := &Image{Path: "/nonexistent/file.png"}
+	draw := func() {
+		i := &Image{Path: path}
 		i.Layout(sdl.FRect{W: 64, H: 64})
 		i.Draw(d)
 	}
+	draw()
+	now = now.Add(500 * time.Millisecond)
+	draw()
+	draw()
 	if got := internal.ImageLoadCount() - loads; got != 1 {
-		t.Fatalf("attempted %d loads", got)
+		t.Fatalf("attempted %d loads within the second", got)
 	}
 	if litPixels(t, d, sdl.Rect{W: 64, H: 64}) != 0 {
 		t.Fatal("drew something for a missing file")
+	}
+	data, err := os.ReadFile(writeRedPNG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(600 * time.Millisecond)
+	draw()
+	if got := internal.ImageLoadCount() - loads; got != 2 {
+		t.Fatalf("attempted %d loads after the second", got)
+	}
+	if litPixels(t, d, sdl.Rect{W: 64, H: 64}) == 0 {
+		t.Fatal("late file was not displayed")
 	}
 }
