@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
@@ -25,11 +26,20 @@ func (b *windowBackground) Draw(d *ui.Drawer) {
 	}
 }
 
-func minf32(a, b float32) float32 {
-	if a < b {
-		return a
+type pressGate struct {
+	last time.Time
+}
+
+func (g *pressGate) accept(ev ui.Event, now func() time.Time) bool {
+	if !ev.Pressed || ev.Repeat {
+		return false
 	}
-	return b
+	t := now()
+	if !g.last.IsZero() && t.Sub(g.last) < constants.DefaultInputDelay {
+		return false
+	}
+	g.last = t
+	return true
 }
 
 func round32(v float32) float32 {
@@ -68,13 +78,13 @@ func (v *imageView) fit(boxW, boxH float32) (float32, float32) {
 	w, h := float32(v.w), float32(v.h)
 	scale := ui.Unbounded
 	if boxW > 0 && boxW != ui.Unbounded {
-		scale = minf32(scale, boxW/w)
+		scale = min(scale, boxW/w)
 	}
 	if boxH > 0 && boxH != ui.Unbounded {
-		scale = minf32(scale, boxH/h)
+		scale = min(scale, boxH/h)
 	}
 	if scale == ui.Unbounded || !v.upscale {
-		scale = minf32(scale, 1)
+		scale = min(scale, 1)
 	}
 	return round32(w * scale), round32(h * scale)
 }
@@ -121,6 +131,7 @@ func (v *imageView) Close() {
 type centeredBox struct {
 	maxW  float32
 	child ui.Component
+	rect  sdl.FRect
 }
 
 func centered(maxW float32, child ui.Component) ui.Component {
@@ -128,15 +139,16 @@ func centered(maxW float32, child ui.Component) ui.Component {
 }
 
 func (b *centeredBox) Measure(c ui.Constraints) ui.Size {
-	return b.child.Measure(ui.Constraints{MaxW: minf32(c.MaxW, b.maxW), MaxH: c.MaxH})
+	return b.child.Measure(ui.Constraints{MaxW: min(c.MaxW, b.maxW), MaxH: c.MaxH})
 }
 
 func (b *centeredBox) Layout(r sdl.FRect) {
-	sz := b.child.Measure(ui.Constraints{MaxW: minf32(r.W, b.maxW), MaxH: r.H})
-	w, h := minf32(sz.W, r.W), minf32(sz.H, r.H)
+	sz := b.child.Measure(ui.Constraints{MaxW: min(r.W, b.maxW), MaxH: r.H})
+	w, h := min(sz.W, r.W), min(sz.H, r.H)
 	x := r.X + (r.W-w)/2
 	y := r.Y + (r.H-h)/2
-	b.child.Layout(roundRect(sdl.FRect{X: x, Y: y, W: w, H: h}))
+	b.rect = roundRect(sdl.FRect{X: x, Y: y, W: w, H: h})
+	b.child.Layout(b.rect)
 }
 
 func (b *centeredBox) Update(dt time.Duration) { b.child.Update(dt) }

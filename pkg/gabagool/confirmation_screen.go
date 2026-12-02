@@ -19,7 +19,7 @@ type ConfirmationScreen struct {
 	image     *imageView
 	confirm   constants.VirtualButton
 	cancel    constants.VirtualButton
-	lastPress time.Time
+	gate      pressGate
 	now       func() time.Time
 	confirmed bool
 	windowW   float32
@@ -49,7 +49,7 @@ func NewConfirmationScreen(message string, footerHelpItems []FooterHelpItem, opt
 		return s
 	}
 	s.windowW = float32(window.GetWidth())
-	text.MaxWidth = float32(math.Min(math.Floor(float64(0.75*s.windowW)), 800))
+	text.MaxWidth = min(float32(math.Floor(float64(0.75*s.windowW))), 800)
 	if options.ImagePath != "" {
 		s.image = loadMessageImage(window, options.ImagePath)
 	}
@@ -103,14 +103,9 @@ func (s *ConfirmationScreen) Tick(dt time.Duration) Outcome {
 }
 
 func (s *ConfirmationScreen) HandleInput(ev ui.Event) Outcome {
-	if !ev.Pressed || ev.Repeat {
+	if !s.gate.accept(ev, s.now) {
 		return Outcome{}
 	}
-	now := s.now()
-	if !s.lastPress.IsZero() && now.Sub(s.lastPress) < constants.DefaultInputDelay {
-		return Outcome{}
-	}
-	s.lastPress = now
 	switch ev.Button {
 	case s.confirm, constants.VirtualButtonStart:
 		s.confirmed = true

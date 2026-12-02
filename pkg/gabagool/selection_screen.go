@@ -32,10 +32,9 @@ type SelectionScreen struct {
 	confirm   constants.VirtualButton
 	back      constants.VirtualButton
 	disabled  bool
-	lastPress time.Time
+	gate      pressGate
 	now       func() time.Time
 	confirmed bool
-	cancelled bool
 	windowW   float32
 }
 
@@ -64,7 +63,7 @@ func NewSelectionScreen(message string, options []SelectionOption, footerHelpIte
 	}
 	if window := internal.GetWindow(); window != nil {
 		s.windowW = float32(window.GetWidth())
-		text.MaxWidth = float32(math.Min(math.Floor(float64(0.75*s.windowW)), 800))
+		text.MaxWidth = min(float32(math.Floor(float64(0.75*s.windowW))), 800)
 	}
 	s.box = &selectionMessageBox{screen: s}
 	s.syncMessage()
@@ -106,14 +105,9 @@ func (s *SelectionScreen) Tick(dt time.Duration) Outcome {
 }
 
 func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
-	if !ev.Pressed || ev.Repeat {
+	if !s.gate.accept(ev, s.now) {
 		return Outcome{}
 	}
-	now := s.now()
-	if !s.lastPress.IsZero() && now.Sub(s.lastPress) < constants.DefaultInputDelay {
-		return Outcome{}
-	}
-	s.lastPress = now
 	switch ev.Button {
 	case constants.VirtualButtonLeft:
 		s.carousel.move(-1)
@@ -126,7 +120,6 @@ func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
 		return Outcome{Done: true}
 	case s.back:
 		if !s.disabled {
-			s.cancelled = true
 			return Outcome{Done: true}
 		}
 	}
@@ -177,7 +170,7 @@ func (b *selectionMessageBox) Measure(c ui.Constraints) ui.Size {
 func (b *selectionMessageBox) Layout(r sdl.FRect) {
 	r = roundRect(r)
 	sz := b.screen.Message.Measure(ui.Constraints{MaxW: r.W, MaxH: r.H})
-	h := minf32(sz.H, r.H)
+	h := min(sz.H, r.H)
 	y := r.Y + round32((r.H-h)/2)
 	b.screen.Message.Layout(sdl.FRect{X: r.X, Y: y, W: r.W, H: h})
 }

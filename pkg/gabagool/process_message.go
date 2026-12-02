@@ -6,11 +6,8 @@ import (
 	"image"
 	"image/png"
 	"os"
-	"strings"
-	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 	"github.com/veandco/go-sdl2/img"
@@ -26,23 +23,9 @@ type ProcessMessageOptions struct {
 	ShowThemeBackground bool
 	ShowProgressBar     bool
 	Progress            *atomic.Float64
-	ProcessInput        bool                    // If true, process input events (enables chord/sequence detection)
+	ProcessInput        bool
 	CancelButton        constants.VirtualButton // If set, pressing this button exits with ErrCancelled
 	FooterHelpItems     []FooterHelpItem        // Button hints shown in footer
-}
-
-type processMessage struct {
-	window          *internal.Window
-	showBG          bool
-	message         string
-	isProcessing    bool
-	completeTime    time.Time
-	imageTexture    *sdl.Texture
-	imageWidth      int32
-	imageHeight     int32
-	showProgressBar bool
-	progress        *atomic.Float64
-	footerHelpItems []FooterHelpItem
 }
 
 // ProcessMessage displays a message while executing a function asynchronously.
@@ -51,269 +34,9 @@ type processMessage struct {
 // Supports displaying images in PNG, JPEG, and SVG formats via ImageBytes or Image (legacy).
 // For SVG images, ImageWidth and ImageHeight should be specified for optimal rendering quality.
 func ProcessMessage[T any](message string, options ProcessMessageOptions, fn func() (T, error)) (T, error) {
-	processor := &processMessage{
-		window:          internal.GetWindow(),
-		showBG:          options.ShowThemeBackground,
-		imageWidth:      options.ImageWidth,
-		imageHeight:     options.ImageHeight,
-		message:         message,
-		isProcessing:    true,
-		showProgressBar: options.ShowProgressBar,
-		progress:        options.Progress,
-		footerHelpItems: options.FooterHelpItems,
-	}
-
-	// Load image from bytes (preferred) or from file path (legacy)
-	if len(options.ImageBytes) > 0 {
-		texture, err := loadImageTexture(processor.window.Renderer, options.ImageBytes, options.ImageWidth, options.ImageHeight)
-		if err == nil {
-			processor.imageTexture = texture
-		}
-	} else if options.Image != "" {
-		// Legacy file path support
-		if strings.HasSuffix(strings.ToLower(options.Image), ".svg") {
-			// Read SVG file
-			svgData, err := os.ReadFile(options.Image)
-			if err == nil {
-				texture, err := loadImageTexture(processor.window.Renderer, svgData, options.ImageWidth, options.ImageHeight)
-				if err == nil {
-					processor.imageTexture = texture
-				}
-			}
-		} else {
-			// Load raster image
-			img.Init(img.INIT_PNG | img.INIT_JPG)
-			texture, err := img.LoadTexture(processor.window.Renderer, options.Image)
-			if err == nil {
-				processor.imageTexture = texture
-			}
-		}
-	}
-
-	var result T
-	var fnError error
-
-	window := internal.GetWindow()
-	renderer := window.Renderer
-
-	processor.render(renderer)
-	window.Present()
-
-	resultChan := make(chan struct {
-		result T
-		err    error
-	}, 1)
-
-	go func() {
-		res, err := fn()
-		resultChan <- struct {
-			result T
-			err    error
-		}{result: res, err: err}
-	}()
-
-	running := true
-	functionComplete := false
-	var quitErr error
-
-	cancelPressed := false
-
-	for running {
-		if event := sdl.WaitEventTimeout(16); event != nil {
-			switch event.(type) {
-			case *sdl.QuitEvent:
-				running = false
-				quitErr = sdl.GetError()
-			case *sdl.KeyboardEvent, *sdl.ControllerButtonEvent, *sdl.ControllerAxisEvent, *sdl.JoyButtonEvent, *sdl.JoyAxisEvent, *sdl.JoyHatEvent:
-				inputEvent := internal.GetInputProcessor().ProcessSDLEvent(event)
-				// Check if cancel button was pressed
-				if options.CancelButton != constants.VirtualButtonUnassigned && inputEvent != nil && inputEvent.Pressed {
-					if inputEvent.Button == options.CancelButton {
-						cancelPressed = true
-						running = false
-					}
-				}
-			}
-		}
-
-		if !functionComplete {
-			select {
-			case processResult := <-resultChan:
-				result = processResult.result
-				fnError = processResult.err
-				functionComplete = true
-				processor.isProcessing = false
-				processor.completeTime = time.Now()
-			default:
-			}
-		} else {
-			if time.Since(processor.completeTime) > 350*time.Millisecond {
-				running = false
-			}
-		}
-
-		processor.render(renderer)
-		window.Present()
-	}
-
-	if processor.imageTexture != nil {
-		processor.imageTexture.Destroy()
-	}
-
-	// Check if cancelled via button press
-	if cancelPressed {
-		return result, ErrCancelled
-	}
-
-	// Prioritize function error over quit error
-	if fnError != nil {
-		return result, fnError
-	}
-
-	if quitErr != nil {
-		return result, quitErr
-	}
-
-	return result, nil
-}
-
-// imageDrawSize returns the width and height at which the image should be
-// drawn, scaled down to fit the window while preserving aspect ratio.
-func (p *processMessage) imageDrawSize() (int32, int32) {
-	width := p.imageWidth
-	height := p.imageHeight
-
-	if width == 0 {
-		width = p.window.GetWidth()
-	}
-	if height == 0 {
-		height = p.window.GetHeight()
-	}
-
-	windowWidth := p.window.GetWidth()
-	windowHeight := p.window.GetHeight()
-	if width > windowWidth || height > windowHeight {
-		scaleX := float64(windowWidth) / float64(width)
-		scaleY := float64(windowHeight) / float64(height)
-		scale := scaleX
-		if scaleY < scaleX {
-			scale = scaleY
-		}
-		width = int32(float64(width) * scale)
-		height = int32(float64(height) * scale)
-	}
-
-	return width, height
-}
-
-func (p *processMessage) render(renderer *sdl.Renderer) {
-
-	if p.showBG && internal.GetWindow().Background != nil {
-		internal.GetWindow().RenderBackground()
-	} else {
-		renderer.SetDrawColor(0, 0, 0, 255)
-		renderer.Clear()
-	}
-
-	font := internal.Fonts.SmallFont
-	maxWidth := p.window.GetWidth() * 3 / 4
-	winW := p.window.GetWidth()
-	winH := p.window.GetHeight()
-	white := sdl.Color{R: 255, G: 255, B: 255, A: 255}
-
-	var imgW, imgH int32
-	if p.imageTexture != nil {
-		imgW, imgH = p.imageDrawSize()
-	}
-
-	messagePresent := strings.TrimSpace(p.message) != ""
-
-	switch {
-	case p.showProgressBar:
-		if p.imageTexture != nil {
-			renderer.Copy(p.imageTexture, nil, &sdl.Rect{X: (winW - imgW) / 2, Y: (winH - imgH) / 2, W: imgW, H: imgH})
-		}
-		spacing := int32(5)
-		barHeight := int32(40)
-		totalHeight := (int32(font.Height()) * 2) + spacing + barHeight
-		messageY := (winH - totalHeight) / 2
-		internal.RenderMultilineText(renderer, p.message, font, maxWidth, winW/2, messageY, white)
-		p.renderProgressBar(renderer, messageY, spacing)
-
-	case p.imageTexture != nil && messagePresent:
-		// Stack the image above the message as one vertically-centered group so
-		// the two never overlap — they otherwise both anchor to the window's
-		// midpoint and draw on top of each other.
-		const gap = 24
-		textH := internal.MultilineTextHeight(p.message, font, maxWidth)
-		imgY, textCenterY := internal.StackedLayout(winH, imgH, textH, gap)
-		renderer.Copy(p.imageTexture, nil, &sdl.Rect{X: (winW - imgW) / 2, Y: imgY, W: imgW, H: imgH})
-		internal.RenderMultilineText(renderer, p.message, font, maxWidth, winW/2, textCenterY, white)
-
-	default:
-		if p.imageTexture != nil {
-			renderer.Copy(p.imageTexture, nil, &sdl.Rect{X: (winW - imgW) / 2, Y: (winH - imgH) / 2, W: imgW, H: imgH})
-		}
-		if messagePresent {
-			internal.RenderMultilineText(renderer, p.message, font, maxWidth, winW/2, winH/2, white)
-		}
-	}
-
-	if len(p.footerHelpItems) > 0 {
-		renderFooter(renderer, internal.Fonts.SmallFont, p.footerHelpItems, 30, true, len(p.footerHelpItems) == 1)
-	}
-}
-
-func (p *processMessage) renderProgressBar(renderer *sdl.Renderer, messageY, spacing int32) {
-	windowWidth := p.window.GetWidth()
-
-	barWidth := windowWidth * 3 / 4
-	if barWidth > 900 {
-		barWidth = 900
-	}
-	barHeight := int32(40)
-	barX := (windowWidth - barWidth) / 2
-	// Position progress bar relative to the message with consistent spacing
-	barY := messageY + int32(internal.Fonts.SmallFont.Height()) + spacing
-
-	progressBarBg := sdl.Rect{
-		X: barX,
-		Y: barY,
-		W: barWidth,
-		H: barHeight,
-	}
-
-	progressWidth := int32(float64(barWidth) * p.progress.Load())
-
-	// Use smooth progress bar with anti-aliased rounded edges
-	internal.DrawSmoothProgressBar(
-		renderer,
-		&progressBarBg,
-		progressWidth,
-		sdl.Color{R: 50, G: 50, B: 50, A: 255},
-		sdl.Color{R: 100, G: 150, B: 255, A: 255},
-	)
-
-	percentText := fmt.Sprintf("%.0f%%", p.progress.Load()*100)
-
-	percentSurface, err := internal.Fonts.SmallFont.RenderUTF8Blended(percentText, sdl.Color{R: 255, G: 255, B: 255, A: 255})
-	if err == nil {
-		percentTexture, err := renderer.CreateTextureFromSurface(percentSurface)
-		if err == nil {
-			textX := barX + (barWidth-percentSurface.W)/2
-			textY := barY + (barHeight-percentSurface.H)/2
-
-			percentRect := &sdl.Rect{
-				X: textX,
-				Y: textY,
-				W: percentSurface.W,
-				H: percentSurface.H,
-			}
-			renderer.Copy(percentTexture, nil, percentRect)
-			percentTexture.Destroy()
-		}
-		percentSurface.Free()
-	}
+	s := NewProcessScreen(message, options, fn)
+	defer s.Close()
+	return s.finish(Run(s))
 }
 
 // isSVG checks if the data is SVG format
@@ -439,12 +162,4 @@ func loadSVGTexture(renderer *sdl.Renderer, svgData []byte, width, height int32)
 
 	// Load the PNG as a texture
 	return loadRasterTexture(renderer, buf.Bytes(), width, height)
-}
-
-// min returns the minimum of two integers
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
