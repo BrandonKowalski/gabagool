@@ -192,22 +192,6 @@ func (s *KeyboardScreen) HandleInput(ev ui.Event) Outcome {
 	return Outcome{Done: s.confirmed}
 }
 
-type windowBackground struct {
-	rect sdl.FRect
-}
-
-func (b *windowBackground) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
-
-func (b *windowBackground) Layout(r sdl.FRect) { b.rect = r }
-
-func (b *windowBackground) Update(dt time.Duration) {}
-
-func (b *windowBackground) Draw(d *ui.Drawer) {
-	if w := internal.GetWindow(); w != nil && w.Background != nil {
-		d.Copy(w.Background, nil, b.rect)
-	}
-}
-
 type keyboardBody struct {
 	field    *ui.TextField
 	keyboard *ui.Keyboard
