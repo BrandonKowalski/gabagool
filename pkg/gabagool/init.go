@@ -15,6 +15,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/platform/nextui"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 )
 
 // DisplayOrientation specifies the clockwise rotation applied to the display output.
@@ -51,6 +52,7 @@ type Options struct {
 	FlipFaceButtons      bool                   // Use direct face button mapping (A=A, B=B) instead of Nintendo-style swap
 	DisplayOrientation   DisplayOrientation     // Clockwise rotation of the display (0, 90, 180, 270 degrees)
 	DisabledInputSources DisabledInputSources   // Input event types to ignore (keyboard, controller, joystick)
+	Tokens               *ui.Tokens
 }
 
 // Init initializes the SDL subsystems, theming, and input handling.
@@ -120,6 +122,12 @@ func Init(options Options) {
 	}
 
 	internal.Init(options.WindowTitle, options.ShowBackground, options.WindowOptions, options.DisplayOrientation, pbc)
+
+	tokens := ui.DefaultTokens()
+	if options.Tokens != nil {
+		tokens = *options.Tokens
+	}
+	ui.SetTokens(tokens.Scaled(internal.GetScaleFactor()))
 
 	if (options.DisabledInputSources != DisabledInputSources{}) {
 		internal.SetDisabledInputSources(options.DisabledInputSources)
