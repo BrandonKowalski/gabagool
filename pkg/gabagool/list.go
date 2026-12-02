@@ -6,6 +6,7 @@ import (
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/img"
 	"github.com/veandco/go-sdl2/sdl"
 	"github.com/veandco/go-sdl2/ttf"
@@ -92,9 +93,7 @@ func DefaultListOptions(title string, items []MenuItem) ListOptions {
 
 type listController struct {
 	Options       ListOptions
-	SelectedItems map[int]bool
-	MultiSelect   bool
-	ReorderMode   bool
+	state         *ui.ListState
 	ShowingHelp   bool
 	StartY        int32
 	lastInputTime time.Time
@@ -108,16 +107,10 @@ type listController struct {
 }
 
 func newListController(options ListOptions) *listController {
-	selectedItems := make(map[int]bool)
-	if options.SelectedIndex < 0 || options.SelectedIndex >= len(options.Items) {
-		options.SelectedIndex = 0
-	}
-
-	for i := range options.Items {
-		if options.Items[i].Selected {
-			selectedItems[i] = true
-		}
-	}
+	state := ui.NewListState(options.Items, options.SelectedIndex, options.VisibleStartIndex, options.InitialMultiSelectMode)
+	state.PageSize = options.MaxVisibleItems
+	state.OnReorder = options.OnReorder
+	options.SelectedIndex = state.Selected
 
 	var helpOverlay *helpOverlay
 	if options.HelpButton != constants.VirtualButtonUnassigned {
@@ -126,8 +119,7 @@ func newListController(options ListOptions) *listController {
 
 	return &listController{
 		Options:          options,
-		SelectedItems:    selectedItems,
-		MultiSelect:      options.InitialMultiSelectMode,
+		state:            state,
 		StartY:           20,
 		helpOverlay:      helpOverlay,
 		itemScrollData:   make(map[int]*internal.TextScrollData),
@@ -156,10 +148,10 @@ func List(options ListOptions) (*ListResult, error) {
 	lc := newListController(options)
 	defer lc.cleanup()
 
-	lc.Options.MaxVisibleItems = int(lc.calculateMaxVisibleItems(window))
+	lc.state.SetPageSize(int(lc.calculateMaxVisibleItems(window)))
 
 	if options.SelectedIndex > 0 {
-		lc.scrollTo(options.SelectedIndex)
+		lc.state.ScrollTo(options.SelectedIndex)
 	}
 
 	running := true
@@ -213,10 +205,7 @@ func (lc *listController) dispatchEvent(window *internal.Window, event sdl.Event
 		we := event.(*sdl.WindowEvent)
 		if we.Event == sdl.WINDOWEVENT_RESIZED {
 			newMaxItems := lc.calculateMaxVisibleItems(window)
-			lc.Options.MaxVisibleItems = int(newMaxItems)
-			if lc.Options.SelectedIndex >= lc.Options.VisibleStartIndex+lc.Options.MaxVisibleItems {
-				lc.scrollTo(lc.Options.SelectedIndex)
-			}
+			lc.state.SetPageSize(int(newMaxItems))
 		}
 	}
 }
@@ -235,17 +224,17 @@ func (lc *listController) handleInput(event interface{}, running *bool, result *
 			return
 		}
 
-		if lc.ReorderMode && !lc.isDirectionalInput(inputEvent.Button) {
-			lc.ReorderMode = false
+		if lc.state.Reorder && !lc.isDirectionalInput(inputEvent.Button) {
+			lc.state.Reorder = false
 			return
 		}
 
-		if !lc.MultiSelect && lc.Options.OnL1 != nil && inputEvent.Button == constants.VirtualButtonL1 {
-			newIdx := lc.Options.OnL1(lc.Options.SelectedIndex)
+		if !lc.state.MultiSelect && lc.Options.OnL1 != nil && inputEvent.Button == constants.VirtualButtonL1 {
+			newIdx := lc.Options.OnL1(lc.state.Selected)
 			if newIdx >= 0 && newIdx < len(lc.Options.Items) {
-				lc.Options.SelectedIndex = newIdx
-				lc.scrollTo(newIdx)
-				lc.updateSelectionState()
+				lc.state.Selected = newIdx
+				lc.state.ScrollTo(newIdx)
+				lc.state.UpdateSelectionState()
 				if lc.Options.OnSelect != nil {
 					lc.Options.OnSelect(newIdx, &lc.Options.Items[newIdx])
 				}
@@ -253,12 +242,12 @@ func (lc *listController) handleInput(event interface{}, running *bool, result *
 			return
 		}
 
-		if !lc.MultiSelect && lc.Options.OnR1 != nil && inputEvent.Button == constants.VirtualButtonR1 {
-			newIdx := lc.Options.OnR1(lc.Options.SelectedIndex)
+		if !lc.state.MultiSelect && lc.Options.OnR1 != nil && inputEvent.Button == constants.VirtualButtonR1 {
+			newIdx := lc.Options.OnR1(lc.state.Selected)
 			if newIdx >= 0 && newIdx < len(lc.Options.Items) {
-				lc.Options.SelectedIndex = newIdx
-				lc.scrollTo(newIdx)
-				lc.updateSelectionState()
+				lc.state.Selected = newIdx
+				lc.state.ScrollTo(newIdx)
+				lc.state.UpdateSelectionState()
 				if lc.Options.OnSelect != nil {
 					lc.Options.OnSelect(newIdx, &lc.Options.Items[newIdx])
 				}
@@ -326,13 +315,13 @@ func (lc *listController) handleActionButtons(button constants.VirtualButton, ru
 	}
 
 	if button == constants.VirtualButtonA {
-		if lc.MultiSelect && len(lc.Options.Items) > 0 {
-			lc.toggleSelection(lc.Options.SelectedIndex)
+		if lc.state.MultiSelect && len(lc.Options.Items) > 0 {
+			lc.state.ToggleSelection(lc.state.Selected)
 		} else if len(lc.Options.Items) > 0 {
 			*running = false
 			result.Action = ListActionSelected
-			result.Selected = []int{lc.Options.SelectedIndex}
-			result.VisiblePosition = lc.Options.SelectedIndex - lc.Options.VisibleStartIndex
+			result.Selected = []int{lc.state.Selected}
+			result.VisiblePosition = lc.state.Selected - lc.state.VisibleStart
 		}
 	}
 
@@ -350,14 +339,14 @@ func (lc *listController) handleActionButtons(button constants.VirtualButton, ru
 		*running = false
 		result.Action = ListActionTriggered
 		if len(lc.Options.Items) > 0 {
-			if lc.MultiSelect {
-				if indices := lc.getSelectedItems(); len(indices) > 0 {
+			if lc.state.MultiSelect {
+				if indices := lc.state.SelectedIndices(); len(indices) > 0 {
 					result.Selected = indices
-					result.VisiblePosition = indices[0] - lc.Options.VisibleStartIndex
+					result.VisiblePosition = indices[0] - lc.state.VisibleStart
 				}
 			} else {
-				result.Selected = []int{lc.Options.SelectedIndex}
-				result.VisiblePosition = lc.Options.SelectedIndex - lc.Options.VisibleStartIndex
+				result.Selected = []int{lc.state.Selected}
+				result.VisiblePosition = lc.state.Selected - lc.state.VisibleStart
 			}
 		}
 	}
@@ -368,14 +357,14 @@ func (lc *listController) handleActionButtons(button constants.VirtualButton, ru
 		*running = false
 		result.Action = ListActionSecondaryTriggered
 		if len(lc.Options.Items) > 0 {
-			if lc.MultiSelect {
-				if indices := lc.getSelectedItems(); len(indices) > 0 {
+			if lc.state.MultiSelect {
+				if indices := lc.state.SelectedIndices(); len(indices) > 0 {
 					result.Selected = indices
-					result.VisiblePosition = indices[0] - lc.Options.VisibleStartIndex
+					result.VisiblePosition = indices[0] - lc.state.VisibleStart
 				}
 			} else {
-				result.Selected = []int{lc.Options.SelectedIndex}
-				result.VisiblePosition = lc.Options.SelectedIndex - lc.Options.VisibleStartIndex
+				result.Selected = []int{lc.state.Selected}
+				result.VisiblePosition = lc.state.Selected - lc.state.VisibleStart
 			}
 		}
 	}
@@ -386,14 +375,14 @@ func (lc *listController) handleActionButtons(button constants.VirtualButton, ru
 		*running = false
 		result.Action = ListActionTertiaryTriggered
 		if len(lc.Options.Items) > 0 {
-			if lc.MultiSelect {
-				if indices := lc.getSelectedItems(); len(indices) > 0 {
+			if lc.state.MultiSelect {
+				if indices := lc.state.SelectedIndices(); len(indices) > 0 {
 					result.Selected = indices
-					result.VisiblePosition = indices[0] - lc.Options.VisibleStartIndex
+					result.VisiblePosition = indices[0] - lc.state.VisibleStart
 				}
 			} else {
-				result.Selected = []int{lc.Options.SelectedIndex}
-				result.VisiblePosition = lc.Options.SelectedIndex - lc.Options.VisibleStartIndex
+				result.Selected = []int{lc.state.Selected}
+				result.VisiblePosition = lc.state.Selected - lc.state.VisibleStart
 			}
 		}
 	}
@@ -405,35 +394,35 @@ func (lc *listController) handleActionButtons(button constants.VirtualButton, ru
 
 	if lc.Options.MultiSelectConfirmButton != constants.VirtualButtonUnassigned &&
 		button == lc.Options.MultiSelectConfirmButton {
-		if lc.MultiSelect && len(lc.Options.Items) > 0 {
-			if indices := lc.getSelectedItems(); len(indices) > 0 {
+		if lc.state.MultiSelect && len(lc.Options.Items) > 0 {
+			if indices := lc.state.SelectedIndices(); len(indices) > 0 {
 				*running = false
 				result.Action = ListActionSelected
 				result.Selected = indices
-				result.VisiblePosition = indices[0] - lc.Options.VisibleStartIndex
+				result.VisiblePosition = indices[0] - lc.state.VisibleStart
 			}
 		}
 	}
 
 	if lc.Options.MultiSelectButton != constants.VirtualButtonUnassigned &&
 		button == lc.Options.MultiSelectButton && len(lc.Options.Items) > 0 {
-		lc.toggleMultiSelect()
+		lc.state.ToggleMultiSelect()
 	}
 
 	if lc.Options.ReorderButton != constants.VirtualButtonUnassigned &&
 		button == lc.Options.ReorderButton && len(lc.Options.Items) > 0 &&
-		!lc.Options.Items[lc.Options.SelectedIndex].NotReorderable {
-		lc.ReorderMode = !lc.ReorderMode
+		!lc.Options.Items[lc.state.Selected].NotReorderable {
+		lc.state.Reorder = !lc.state.Reorder
 	}
 
 	if lc.Options.SelectAllButton != constants.VirtualButtonUnassigned &&
-		button == lc.Options.SelectAllButton && lc.MultiSelect && len(lc.Options.Items) > 0 {
-		lc.selectAll()
+		button == lc.Options.SelectAllButton && lc.state.MultiSelect && len(lc.Options.Items) > 0 {
+		lc.state.SelectAll()
 	}
 
 	if lc.Options.DeselectAllButton != constants.VirtualButtonUnassigned &&
-		button == lc.Options.DeselectAllButton && lc.MultiSelect && len(lc.Options.Items) > 0 {
-		lc.deselectAll()
+		button == lc.Options.DeselectAllButton && lc.state.MultiSelect && len(lc.Options.Items) > 0 {
+		lc.state.DeselectAll()
 	}
 }
 
@@ -445,226 +434,28 @@ func (lc *listController) navigate(direction string) {
 
 	switch direction {
 	case "up":
-		if lc.ReorderMode {
-			lc.moveItem(-1)
+		if lc.state.Reorder {
+			lc.state.MoveItem(-1)
 		} else {
-			lc.moveSelection(-1)
+			lc.state.MoveSelection(-1)
 		}
 	case "down":
-		if lc.ReorderMode {
-			lc.moveItem(1)
+		if lc.state.Reorder {
+			lc.state.MoveItem(1)
 		} else {
-			lc.moveSelection(1)
+			lc.state.MoveSelection(1)
 		}
 	case "left":
-		if lc.ReorderMode {
-			lc.moveItem(-lc.Options.MaxVisibleItems)
+		if lc.state.Reorder {
+			lc.state.MoveItem(-lc.state.PageSize)
 		} else {
-			lc.moveSelection(-lc.Options.MaxVisibleItems)
+			lc.state.MoveSelection(-lc.state.PageSize)
 		}
 	case "right":
-		if lc.ReorderMode {
-			lc.moveItem(lc.Options.MaxVisibleItems)
+		if lc.state.Reorder {
+			lc.state.MoveItem(lc.state.PageSize)
 		} else {
-			lc.moveSelection(lc.Options.MaxVisibleItems)
-		}
-	}
-}
-
-func (lc *listController) moveSelection(delta int) {
-	newIndex := lc.Options.SelectedIndex + delta
-
-	// Handle wrapping and page jumps
-	if delta == 1 { // Down
-		if newIndex >= len(lc.Options.Items) {
-			newIndex = 0
-			lc.Options.VisibleStartIndex = 0
-		}
-	} else if delta == -1 { // Up
-		if newIndex < 0 {
-			newIndex = len(lc.Options.Items) - 1
-			if len(lc.Options.Items) > lc.Options.MaxVisibleItems {
-				lc.Options.VisibleStartIndex = len(lc.Options.Items) - lc.Options.MaxVisibleItems
-			}
-		}
-	} else { // Page jumps
-		if delta > 0 { // Page right
-			firstOffScreen := lc.Options.VisibleStartIndex + lc.Options.MaxVisibleItems
-			if firstOffScreen < len(lc.Options.Items) {
-				// There are off-screen items to the right - skip to them
-				newIndex = firstOffScreen
-				lc.Options.VisibleStartIndex = firstOffScreen
-			} else {
-				// No off-screen items - go to bottom of current visible page
-				newIndex = min(lc.Options.VisibleStartIndex+lc.Options.MaxVisibleItems-1, len(lc.Options.Items)-1)
-			}
-		} else { // Page left
-			if lc.Options.SelectedIndex != lc.Options.VisibleStartIndex {
-				// Not at top of current page - go to top of current page first
-				newIndex = lc.Options.VisibleStartIndex
-			} else if lc.Options.VisibleStartIndex > 0 {
-				// At top of current page and there's a previous page - skip back
-				newStart := lc.Options.VisibleStartIndex - lc.Options.MaxVisibleItems
-				if newStart < 0 {
-					newStart = 0
-				}
-				newIndex = newStart
-				lc.Options.VisibleStartIndex = newStart
-			} else {
-				// Already at top of first page - stay
-				newIndex = 0
-			}
-		}
-	}
-
-	lc.Options.SelectedIndex = newIndex
-	lc.scrollTo(newIndex)
-	lc.updateSelectionState()
-}
-
-func (lc *listController) moveItem(delta int) {
-	if delta == 1 && lc.Options.SelectedIndex >= len(lc.Options.Items)-1 {
-		return
-	}
-	if delta == -1 && lc.Options.SelectedIndex <= 0 {
-		return
-	}
-
-	// Handle multistep moves for page jumps
-	steps := delta
-	if delta > 1 || delta < -1 {
-		steps = delta / internal.Abs(delta) // Get direction
-		targetIndex := lc.Options.SelectedIndex + delta
-		targetIndex = max(0, min(targetIndex, len(lc.Options.Items)-1))
-
-		// Move item step by step to target
-		for lc.Options.SelectedIndex != targetIndex {
-			if !lc.moveItemOneStep(steps) {
-				break
-			}
-		}
-		return
-	}
-
-	lc.moveItemOneStep(steps)
-}
-
-func (lc *listController) moveItemOneStep(direction int) bool {
-	currentIndex := lc.Options.SelectedIndex
-	var targetIndex int
-
-	if direction > 0 {
-		if currentIndex >= len(lc.Options.Items)-1 {
-			return false
-		}
-		targetIndex = currentIndex + 1
-	} else {
-		if currentIndex <= 0 {
-			return false
-		}
-		targetIndex = currentIndex - 1
-	}
-
-	// Check if either item is marked as not reorderable
-	if lc.Options.Items[currentIndex].NotReorderable || lc.Options.Items[targetIndex].NotReorderable {
-		return false
-	}
-
-	// Swap items
-	lc.Options.Items[currentIndex], lc.Options.Items[targetIndex] = lc.Options.Items[targetIndex], lc.Options.Items[currentIndex]
-
-	// Update selection states
-	if lc.MultiSelect {
-		currentSelected := lc.SelectedItems[currentIndex]
-		targetSelected := lc.SelectedItems[targetIndex]
-
-		delete(lc.SelectedItems, currentIndex)
-		delete(lc.SelectedItems, targetIndex)
-
-		if currentSelected {
-			lc.SelectedItems[targetIndex] = true
-		}
-		if targetSelected {
-			lc.SelectedItems[currentIndex] = true
-		}
-	}
-
-	lc.Options.SelectedIndex = targetIndex
-	lc.scrollTo(targetIndex)
-
-	if lc.Options.OnReorder != nil {
-		lc.Options.OnReorder(currentIndex, targetIndex)
-	}
-
-	return true
-}
-
-func (lc *listController) toggleMultiSelect() {
-	lc.MultiSelect = !lc.MultiSelect
-
-	if !lc.MultiSelect {
-		for i := range lc.Options.Items {
-			lc.Options.Items[i].Selected = false
-		}
-		lc.SelectedItems = make(map[int]bool)
-	}
-
-	lc.updateSelectionState()
-}
-
-func (lc *listController) toggleSelection(index int) {
-	if index < 0 || index >= len(lc.Options.Items) || lc.Options.Items[index].NotMultiSelectable {
-		return
-	}
-
-	lc.Options.Items[index].Selected = !lc.Options.Items[index].Selected
-	if lc.Options.Items[index].Selected {
-		lc.SelectedItems[index] = true
-	} else {
-		delete(lc.SelectedItems, index)
-	}
-}
-
-func (lc *listController) selectAll() {
-	for i := range lc.Options.Items {
-		if !lc.Options.Items[i].NotMultiSelectable {
-			lc.Options.Items[i].Selected = true
-			lc.SelectedItems[i] = true
-		}
-	}
-}
-
-func (lc *listController) deselectAll() {
-	for i := range lc.Options.Items {
-		lc.Options.Items[i].Selected = false
-	}
-	lc.SelectedItems = make(map[int]bool)
-}
-
-func (lc *listController) updateSelectionState() {
-	if !lc.MultiSelect {
-		for i := range lc.Options.Items {
-			lc.Options.Items[i].Selected = i == lc.Options.SelectedIndex
-		}
-		lc.SelectedItems = map[int]bool{lc.Options.SelectedIndex: true}
-	}
-}
-
-func (lc *listController) getSelectedItems() []int {
-	var indices []int
-	for idx := range lc.SelectedItems {
-		indices = append(indices, idx)
-	}
-	return indices
-}
-
-func (lc *listController) scrollTo(index int) {
-	if index < lc.Options.VisibleStartIndex {
-		lc.Options.VisibleStartIndex = index
-	} else if index >= lc.Options.VisibleStartIndex+lc.Options.MaxVisibleItems {
-		lc.Options.VisibleStartIndex = index - lc.Options.MaxVisibleItems + 1
-		if lc.Options.VisibleStartIndex < 0 {
-			lc.Options.VisibleStartIndex = 0
+			lc.state.MoveSelection(lc.state.PageSize)
 		}
 	}
 }
@@ -684,7 +475,7 @@ func (lc *listController) render(window *internal.Window) {
 	lc.updateScrolling()
 
 	for i := range lc.Options.Items {
-		lc.Options.Items[i].Focused = i == lc.Options.SelectedIndex
+		lc.Options.Items[i].Focused = i == lc.state.Selected
 	}
 
 	if len(lc.Options.Items) == 0 {
@@ -692,19 +483,14 @@ func (lc *listController) render(window *internal.Window) {
 		return
 	}
 
-	if lc.Options.SelectedIndex >= len(lc.Options.Items) {
-		lc.Options.SelectedIndex = max(0, len(lc.Options.Items)-1)
-	}
-	if lc.Options.VisibleStartIndex >= len(lc.Options.Items) {
-		lc.Options.VisibleStartIndex = max(0, len(lc.Options.Items)-1)
-	}
+	lc.state.Clamp()
 
-	endIndex := min(lc.Options.VisibleStartIndex+lc.Options.MaxVisibleItems, len(lc.Options.Items))
-	visibleItems := make([]MenuItem, endIndex-lc.Options.VisibleStartIndex)
-	copy(visibleItems, lc.Options.Items[lc.Options.VisibleStartIndex:endIndex])
+	endIndex := min(lc.state.VisibleStart+lc.state.PageSize, len(lc.Options.Items))
+	visibleItems := make([]MenuItem, endIndex-lc.state.VisibleStart)
+	copy(visibleItems, lc.Options.Items[lc.state.VisibleStart:endIndex])
 
-	if lc.ReorderMode {
-		selectedIdx := lc.Options.SelectedIndex - lc.Options.VisibleStartIndex
+	if lc.state.Reorder {
+		selectedIdx := lc.state.Selected - lc.state.VisibleStart
 		if selectedIdx >= 0 && selectedIdx < len(visibleItems) {
 			visibleItems[selectedIdx].Text = "↕ " + visibleItems[selectedIdx].Text
 		}
@@ -723,8 +509,8 @@ func (lc *listController) renderContent(window *internal.Window, visibleItems []
 
 	itemStartY := lc.StartY
 
-	if lc.Options.ShowImages && lc.Options.SelectedIndex < len(lc.Options.Items) {
-		selectedItem := lc.Options.Items[lc.Options.SelectedIndex]
+	if lc.Options.ShowImages && lc.state.Selected < len(lc.Options.Items) {
+		selectedItem := lc.Options.Items[lc.state.Selected]
 		if selectedItem.BackgroundFilename != "" {
 			lc.renderSelectedItemBackground(window, selectedItem.BackgroundFilename)
 		} else {
@@ -753,13 +539,13 @@ func (lc *listController) renderContent(window *internal.Window, visibleItems []
 	}
 
 	if lc.imageIsDisplayed() {
-		lc.renderSelectedItemImage(renderer, lc.Options.Items[lc.Options.SelectedIndex].ImageFilename)
+		lc.renderSelectedItemImage(renderer, lc.Options.Items[lc.state.Selected].ImageFilename)
 	}
 
 	// Filter footer items: hide confirm button when multiselect is active with no selections
 	footerItems := lc.Options.FooterHelpItems
 	centerSingleItem := len(lc.Options.FooterHelpItems) == 1
-	if lc.MultiSelect && len(lc.SelectedItems) == 0 {
+	if lc.state.MultiSelect && len(lc.state.Chosen) == 0 {
 		footerItems = lc.filterConfirmButton(lc.Options.FooterHelpItems)
 	}
 
@@ -767,8 +553,8 @@ func (lc *listController) renderContent(window *internal.Window, visibleItems []
 }
 
 func (lc *listController) imageIsDisplayed() bool {
-	if lc.Options.ShowImages && lc.Options.SelectedIndex < len(lc.Options.Items) {
-		selectedItem := lc.Options.Items[lc.Options.SelectedIndex]
+	if lc.Options.ShowImages && lc.state.Selected < len(lc.Options.Items) {
+		selectedItem := lc.Options.Items[lc.state.Selected]
 		if selectedItem.ImageFilename != "" {
 			return true
 		}
@@ -795,9 +581,9 @@ func (lc *listController) renderItems(renderer *sdl.Renderer, font *ttf.Font, vi
 	maxTextWidth := maxPillWidth - pillPadding
 
 	for i, item := range visibleItems {
-		itemText := lc.formatItemText(item, lc.MultiSelect)
+		itemText := lc.formatItemText(item, lc.state.MultiSelect)
 		itemY := startY + int32(i)*(pillHeight+lc.Options.ItemSpacing)
-		globalIndex := lc.Options.VisibleStartIndex + i
+		globalIndex := lc.state.VisibleStart + i
 
 		if item.Selected || item.Focused {
 			_, bgColor := lc.getItemColors(item)
@@ -1024,7 +810,7 @@ func (lc *listController) updateScrolling() {
 		lc.updateScrollData(lc.titleScrollData, currentTime)
 	}
 
-	for idx := lc.Options.VisibleStartIndex; idx < min(lc.Options.VisibleStartIndex+lc.Options.MaxVisibleItems, len(lc.Options.Items)); idx++ {
+	for idx := lc.state.VisibleStart; idx < min(lc.state.VisibleStart+lc.state.PageSize, len(lc.Options.Items)); idx++ {
 		if scrollData, exists := lc.itemScrollData[idx]; exists && scrollData.NeedsScrolling {
 			lc.updateScrollData(scrollData, currentTime)
 		}
@@ -1140,16 +926,6 @@ func (lc *listController) truncateText(font *ttf.Font, text string, maxWidth int
 	return ellipsis
 }
 
-func (lc *listController) formatItemText(item MenuItem, multiSelect bool) string {
-	if !multiSelect || item.NotMultiSelectable {
-		return item.Text
-	}
-	if item.Selected {
-		return "☑ " + item.Text
-	}
-	return "☐ " + item.Text
-}
-
 func (lc *listController) getItemColors(item MenuItem) (textColor, bgColor sdl.Color) {
 	if item.Focused && item.Selected {
 		return internal.GetTheme().HighlightedTextColor, internal.GetTheme().HighlightColor
@@ -1176,4 +952,14 @@ func (lc *listController) filterConfirmButton(items []FooterHelpItem) []FooterHe
 		}
 	}
 	return filtered
+}
+
+func (lc *listController) formatItemText(item MenuItem, multiSelect bool) string {
+	if !multiSelect || item.NotMultiSelectable {
+		return item.Text
+	}
+	if item.Selected {
+		return "☑ " + item.Text
+	}
+	return "☐ " + item.Text
 }

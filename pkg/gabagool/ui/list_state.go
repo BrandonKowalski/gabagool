@@ -1,0 +1,295 @@
+package ui
+
+import "sort"
+
+type JumpKind int
+
+const (
+	JumpNone JumpKind = iota
+	JumpStep
+	JumpFar
+)
+
+type ListState struct {
+	Items        []MenuItem
+	Selected     int
+	VisibleStart int
+	PageSize     int
+	MultiSelect  bool
+	Reorder      bool
+	Chosen       map[int]bool
+	OnReorder    func(from, to int)
+
+	lastJump JumpKind
+}
+
+func NewListState(items []MenuItem, selected, visibleStart int, multiSelect bool) *ListState {
+	if selected < 0 || selected >= len(items) {
+		selected = 0
+	}
+	chosen := make(map[int]bool)
+	for i := range items {
+		if items[i].Selected {
+			chosen[i] = true
+		}
+	}
+	return &ListState{
+		Items:        items,
+		Selected:     selected,
+		VisibleStart: visibleStart,
+		MultiSelect:  multiSelect,
+		Chosen:       chosen,
+	}
+}
+
+func (s *ListState) LastJump() JumpKind {
+	return s.lastJump
+}
+
+func (s *ListState) SetPageSize(n int) {
+	s.PageSize = n
+	if s.Selected >= s.VisibleStart+s.PageSize {
+		s.scrollTo(s.Selected)
+	}
+}
+
+func (s *ListState) MoveSelection(delta int) {
+	if len(s.Items) == 0 {
+		return
+	}
+	newIndex := s.Selected + delta
+	jump := JumpStep
+
+	if delta == 1 {
+		if newIndex >= len(s.Items) {
+			newIndex = 0
+			s.VisibleStart = 0
+			jump = JumpFar
+		}
+	} else if delta == -1 {
+		if newIndex < 0 {
+			newIndex = len(s.Items) - 1
+			if len(s.Items) > s.PageSize {
+				s.VisibleStart = len(s.Items) - s.PageSize
+			}
+			jump = JumpFar
+		}
+	} else {
+		jump = JumpFar
+		if delta > 0 {
+			firstOffScreen := s.VisibleStart + s.PageSize
+			if firstOffScreen < len(s.Items) {
+				newIndex = firstOffScreen
+				s.VisibleStart = firstOffScreen
+			} else {
+				newIndex = min(s.VisibleStart+s.PageSize-1, len(s.Items)-1)
+			}
+		} else {
+			if s.Selected != s.VisibleStart {
+				newIndex = s.VisibleStart
+			} else if s.VisibleStart > 0 {
+				newStart := s.VisibleStart - s.PageSize
+				if newStart < 0 {
+					newStart = 0
+				}
+				newIndex = newStart
+				s.VisibleStart = newStart
+			} else {
+				newIndex = 0
+			}
+		}
+	}
+
+	s.Selected = newIndex
+	s.scrollTo(newIndex)
+	s.UpdateSelectionState()
+	s.lastJump = jump
+}
+
+func (s *ListState) MoveItem(delta int) {
+	if len(s.Items) == 0 {
+		return
+	}
+	if delta == 1 && s.Selected >= len(s.Items)-1 {
+		return
+	}
+	if delta == -1 && s.Selected <= 0 {
+		return
+	}
+
+	steps := delta
+	if delta > 1 || delta < -1 {
+		if delta > 0 {
+			steps = 1
+		} else {
+			steps = -1
+		}
+		targetIndex := s.Selected + delta
+		targetIndex = max(0, min(targetIndex, len(s.Items)-1))
+
+		for s.Selected != targetIndex {
+			if !s.moveItemOneStep(steps) {
+				break
+			}
+		}
+		return
+	}
+
+	s.moveItemOneStep(steps)
+}
+
+func (s *ListState) moveItemOneStep(direction int) bool {
+	currentIndex := s.Selected
+	var targetIndex int
+
+	if direction > 0 {
+		if currentIndex >= len(s.Items)-1 {
+			return false
+		}
+		targetIndex = currentIndex + 1
+	} else {
+		if currentIndex <= 0 {
+			return false
+		}
+		targetIndex = currentIndex - 1
+	}
+
+	if s.Items[currentIndex].NotReorderable || s.Items[targetIndex].NotReorderable {
+		return false
+	}
+
+	s.Items[currentIndex], s.Items[targetIndex] = s.Items[targetIndex], s.Items[currentIndex]
+
+	if s.MultiSelect {
+		currentSelected := s.Chosen[currentIndex]
+		targetSelected := s.Chosen[targetIndex]
+
+		delete(s.Chosen, currentIndex)
+		delete(s.Chosen, targetIndex)
+
+		if currentSelected {
+			s.Chosen[targetIndex] = true
+		}
+		if targetSelected {
+			s.Chosen[currentIndex] = true
+		}
+	}
+
+	s.Selected = targetIndex
+	s.scrollTo(targetIndex)
+
+	if s.OnReorder != nil {
+		s.OnReorder(currentIndex, targetIndex)
+	}
+
+	return true
+}
+
+func (s *ListState) ToggleMultiSelect() {
+	s.MultiSelect = !s.MultiSelect
+
+	if !s.MultiSelect {
+		for i := range s.Items {
+			s.Items[i].Selected = false
+		}
+		s.Chosen = make(map[int]bool)
+	}
+
+	s.UpdateSelectionState()
+}
+
+func (s *ListState) ToggleSelection(i int) {
+	if i < 0 || i >= len(s.Items) || s.Items[i].NotMultiSelectable {
+		return
+	}
+
+	s.Items[i].Selected = !s.Items[i].Selected
+	if s.Items[i].Selected {
+		s.Chosen[i] = true
+	} else {
+		delete(s.Chosen, i)
+	}
+}
+
+func (s *ListState) SelectAll() {
+	for i := range s.Items {
+		if !s.Items[i].NotMultiSelectable {
+			s.Items[i].Selected = true
+			s.Chosen[i] = true
+		}
+	}
+}
+
+func (s *ListState) DeselectAll() {
+	for i := range s.Items {
+		s.Items[i].Selected = false
+	}
+	s.Chosen = make(map[int]bool)
+}
+
+func (s *ListState) UpdateSelectionState() {
+	if !s.MultiSelect {
+		for i := range s.Items {
+			s.Items[i].Selected = i == s.Selected
+		}
+		s.Chosen = map[int]bool{s.Selected: true}
+	}
+}
+
+func (s *ListState) SelectedIndices() []int {
+	indices := make([]int, 0, len(s.Chosen))
+	for idx := range s.Chosen {
+		indices = append(indices, idx)
+	}
+	sort.Ints(indices)
+	return indices
+}
+
+func (s *ListState) ScrollTo(i int) {
+	before := s.VisibleStart
+	s.scrollTo(i)
+	if s.VisibleStart != before {
+		s.lastJump = JumpFar
+	}
+}
+
+func (s *ListState) scrollTo(index int) {
+	if index < s.VisibleStart {
+		s.VisibleStart = index
+	} else if index >= s.VisibleStart+s.PageSize {
+		s.VisibleStart = index - s.PageSize + 1
+		if s.VisibleStart < 0 {
+			s.VisibleStart = 0
+		}
+	}
+}
+
+func (s *ListState) Clamp() {
+	if len(s.Items) == 0 {
+		return
+	}
+	if s.Selected >= len(s.Items) {
+		s.Selected = max(0, len(s.Items)-1)
+	}
+	if s.VisibleStart >= len(s.Items) {
+		s.VisibleStart = max(0, len(s.Items)-1)
+	}
+}
+
+func (s *ListState) RowText(i int) string {
+	if i < 0 || i >= len(s.Items) {
+		return ""
+	}
+	item := s.Items[i]
+	text := item.Text
+	if s.Reorder && i == s.Selected {
+		text = "↕ " + text
+	}
+	if !s.MultiSelect || item.NotMultiSelectable {
+		return text
+	}
+	if item.Selected {
+		return "☑ " + text
+	}
+	return "☐ " + text
+}
