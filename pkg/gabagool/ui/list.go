@@ -72,7 +72,7 @@ func (l *List) PillRect() sdl.FRect {
 	if len(l.State.Items) == 0 {
 		return sdl.FRect{}
 	}
-	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + l.pillY, W: l.pillW, H: T().RowHeight}
+	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + l.pillY - l.offset, W: l.pillW, H: T().RowHeight}
 }
 
 func (l *List) ScrollOffset() float32 {
@@ -156,7 +156,7 @@ func (l *List) HandleInput(ev Event) bool {
 func (l *List) Update(dt time.Duration) {
 	s := l.State
 	if len(s.Items) == 0 {
-		l.snapNext = false
+		l.snapNext = true
 		l.seenJump = s.jumpSeq
 		l.offset, l.pillY, l.pillW = 0, 0, 0
 		l.marqueeOn = -1
@@ -167,7 +167,7 @@ func (l *List) Update(dt time.Duration) {
 	pitch := l.RowPitch()
 	row := s.Selected - s.VisibleStart
 	targetOffset := float32(s.VisibleStart) * pitch
-	targetY := float32(row) * pitch
+	targetY := float32(s.Selected) * pitch
 	text := s.RowText(s.Selected)
 	textW, _ := sizeText(l.Font, text)
 	targetW := min(l.maxPillW(), textW+2*t.PillPaddingX)
@@ -187,6 +187,9 @@ func (l *List) Update(dt time.Duration) {
 		l.offset = Follow(l.offset, targetOffset, t.FollowHalfLife, dt)
 		l.pillY = Follow(l.pillY, targetY, t.FollowHalfLife, dt)
 		l.pillW = Follow(l.pillW, targetW, t.FollowHalfLife, dt)
+		if targetY < l.offset || targetY+t.RowHeight > l.offset+l.rect.H {
+			l.pillY = targetY
+		}
 	}
 
 	boxW := l.maxTextW()

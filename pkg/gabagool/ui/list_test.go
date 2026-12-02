@@ -44,6 +44,66 @@ func rowY(l *List, i int) float32 {
 	return l.rect.Y + float32(i-l.State.VisibleStart)*l.RowPitch()
 }
 
+func screenRowY(l *List, i int) float32 {
+	return l.rect.Y + float32(i)*l.RowPitch() - l.ScrollOffset()
+}
+
+func assertPillRidesRow(t *testing.T, l *List) {
+	t.Helper()
+	for f := 0; f < 100; f++ {
+		l.Update(frame)
+		pill, row := l.PillRect().Y, screenRowY(l, l.State.Selected)
+		if d := pill - row; d > 0.5 || d < -0.5 {
+			t.Fatalf("frame %d pill %v row %v", f, pill, row)
+		}
+	}
+}
+
+func TestPillRidesRowWhenScrollingPastPageEnd(t *testing.T) {
+	l := laidOut(t, 30, 8)
+	press(l, constants.VirtualButtonDown)
+	assertPillRidesRow(t, l)
+	if l.ScrollOffset() != l.RowPitch() {
+		t.Fatalf("offset %v", l.ScrollOffset())
+	}
+}
+
+func TestPillRidesRowWhenScrollingPastPageTop(t *testing.T) {
+	l := laidOut(t, 30, 9)
+	press(l, constants.VirtualButtonDown)
+	settle(l)
+	for i := 0; i < 9; i++ {
+		press(l, constants.VirtualButtonUp)
+		settle(l)
+	}
+	if l.State.VisibleStart != 1 {
+		t.Fatalf("%+v", l.State)
+	}
+	press(l, constants.VirtualButtonUp)
+	assertPillRidesRow(t, l)
+	if l.ScrollOffset() != 0 {
+		t.Fatalf("offset %v", l.ScrollOffset())
+	}
+}
+
+func TestItemsArrivingAfterEmptyLayoutSnap(t *testing.T) {
+	l := newTestList(t, 0, 0)
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	l.Update(frame)
+	l.State.Items = items(30)
+	l.State.Selected = 20
+	l.State.ScrollTo(20)
+	l.State.lastJump = JumpNone
+	l.seenJump = l.State.jumpSeq
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	textW, _ := sizeText(l.Font, l.State.RowText(20))
+	if l.ScrollOffset() != float32(l.State.VisibleStart)*l.RowPitch() || l.PillRect().Y != rowY(l, 20) || l.PillRect().W != textW+2*T().PillPaddingX {
+		t.Fatalf("offset %v pill %v", l.ScrollOffset(), l.PillRect())
+	}
+}
+
 func TestPillStartsOnSelectedRowWithoutSliding(t *testing.T) {
 	l := newTestList(t, 30, 12)
 	l.Layout(sdl.FRect{W: 600, H: 540})
@@ -133,8 +193,8 @@ func TestScrollChasesOnStepPastPageEnd(t *testing.T) {
 	if o := l.ScrollOffset(); o <= 0 || o >= pitch {
 		t.Fatalf("offset %v", o)
 	}
-	if l.PillRect().Y != rowY(l, 9) {
-		t.Fatalf("pill %v", l.PillRect())
+	if l.PillRect().Y != screenRowY(l, 9) {
+		t.Fatalf("pill %v row %v", l.PillRect(), screenRowY(l, 9))
 	}
 	settle(l)
 	if l.ScrollOffset() != pitch {
