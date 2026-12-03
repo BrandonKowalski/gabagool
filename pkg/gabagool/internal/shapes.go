@@ -177,3 +177,14 @@ func (a *ShapeAtlas) DrawRoundedRect(d *Drawer, dst sdl.FRect, radius float32, c
 func (a *ShapeAtlas) DrawCircle(d *Drawer, cx, cy, radius float32, c sdl.Color) {
 	a.DrawRoundedRect(d, sdl.FRect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}, radius, c)
 }
+
+func FillRounded(d *Drawer, r sdl.FRect, radius float32, c sdl.Color) {
+	if atlas := Shapes(); atlas != nil {
+		atlas.DrawRoundedRect(d, r, radius, c)
+		return
+	}
+	if r.W <= 0 || r.H <= 0 || c.A == 0 {
+		return
+	}
+	d.FillRect(r, c)
+}
