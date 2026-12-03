@@ -10,6 +10,8 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 )
 
+var errorColor = sdl.Color{R: 220, G: 80, B: 80, A: 255}
+
 type windowBackground struct {
 	rect sdl.FRect
 }
