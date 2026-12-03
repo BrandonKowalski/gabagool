@@ -31,6 +31,8 @@ type ChordOptions struct {
 	OnTrigger ComboCallback
 	// OnRelease is called when the chord is released (any button released)
 	OnRelease ComboCallback
+	Hold      time.Duration
+	Strict    bool
 }
 
 // SequenceOptions configures sequence detection behavior
@@ -62,6 +64,8 @@ func RegisterChord(id string, buttons []constants.VirtualButton, opts ChordOptio
 		Window:    opts.Window,
 		OnTrigger: opts.OnTrigger,
 		OnRelease: opts.OnRelease,
+		Hold:      opts.Hold,
+		Strict:    opts.Strict,
 	})
 }
 

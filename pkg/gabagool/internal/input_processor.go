@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -148,9 +149,10 @@ type Processor struct {
 
 	// Combo detection state
 	buttonStates     map[constants.VirtualButton]buttonState // tracks press times for each button
-	registeredCombos []registeredCombo                       // all registered combos
-	comboEventQueue  []*ComboEvent                           // queue for combo events
-	sequenceBuffer   []sequenceEntry                         // recent button presses for sequence detection
+	comboMu          sync.Mutex
+	registeredCombos []*registeredCombo // all registered combos
+	comboEventQueue  []*ComboEvent      // queue for combo events
+	sequenceBuffer   []sequenceEntry    // recent button presses for sequence detection
 }
 
 // buttonState tracks when a button was pressed
@@ -167,6 +169,8 @@ type registeredCombo struct {
 	Chord    *ChordOptions
 	Sequence *SequenceOptions
 	active   bool // For chords: currently held. For sequences: just triggered (reset on next press).
+	blocked  bool
+	pending  *time.Timer
 }
 
 // sequenceEntry records a button press for sequence matching
@@ -182,7 +186,7 @@ func NewInputProcessor() *Processor {
 		axisStates:                    make(map[uint8]int8),
 		hatStates:                     make(map[uint8]uint8),
 		buttonStates:                  make(map[constants.VirtualButton]buttonState),
-		registeredCombos:              make([]registeredCombo, 0),
+		registeredCombos:              make([]*registeredCombo, 0),
 	}
 }
 
@@ -203,7 +207,9 @@ func (ip *Processor) RegisterChord(id string, buttons []constants.VirtualButton,
 		opts.Window = 100 * time.Millisecond
 	}
 
-	ip.registeredCombos = append(ip.registeredCombos, registeredCombo{
+	ip.comboMu.Lock()
+	defer ip.comboMu.Unlock()
+	ip.registeredCombos = append(ip.registeredCombos, &registeredCombo{
 		ID:      id,
 		Type:    ComboTypeChord,
 		Buttons: buttons,
@@ -221,7 +227,9 @@ func (ip *Processor) RegisterSequence(id string, buttons []constants.VirtualButt
 		opts.Timeout = 500 * time.Millisecond
 	}
 
-	ip.registeredCombos = append(ip.registeredCombos, registeredCombo{
+	ip.comboMu.Lock()
+	defer ip.comboMu.Unlock()
+	ip.registeredCombos = append(ip.registeredCombos, &registeredCombo{
 		ID:       id,
 		Type:     ComboTypeSequence,
 		Buttons:  buttons,
@@ -232,8 +240,11 @@ func (ip *Processor) RegisterSequence(id string, buttons []constants.VirtualButt
 
 // UnregisterCombo removes a combo by ID
 func (ip *Processor) UnregisterCombo(id string) {
+	ip.comboMu.Lock()
+	defer ip.comboMu.Unlock()
 	for i, combo := range ip.registeredCombos {
 		if combo.ID == id {
+			combo.stopPending()
 			ip.registeredCombos = append(ip.registeredCombos[:i], ip.registeredCombos[i+1:]...)
 			return
 		}
@@ -242,6 +253,11 @@ func (ip *Processor) UnregisterCombo(id string) {
 
 // ClearCombos removes all registered combos
 func (ip *Processor) ClearCombos() {
+	ip.comboMu.Lock()
+	defer ip.comboMu.Unlock()
+	for _, combo := range ip.registeredCombos {
+		combo.stopPending()
+	}
 	ip.registeredCombos = nil
 	ip.sequenceBuffer = nil
 }
@@ -551,6 +567,8 @@ func CloseAllControllers() {
 
 // ProcessComboEvent returns the next queued combo event, if any
 func (ip *Processor) ProcessComboEvent() *ComboEvent {
+	ip.comboMu.Lock()
+	defer ip.comboMu.Unlock()
 	if len(ip.comboEventQueue) > 0 {
 		evt := ip.comboEventQueue[0]
 		ip.comboEventQueue = ip.comboEventQueue[1:]
@@ -563,6 +581,15 @@ func (ip *Processor) ProcessComboEvent() *ComboEvent {
 func (ip *Processor) updateButtonState(button constants.VirtualButton, pressed bool) {
 	now := time.Now()
 
+	ip.comboMu.Lock()
+	var callbacks []ComboCallback
+	defer func() {
+		ip.comboMu.Unlock()
+		for _, cb := range callbacks {
+			cb()
+		}
+	}()
+
 	ip.buttonStates[button] = buttonState{
 		Pressed:   pressed,
 		PressTime: now,
@@ -570,11 +597,90 @@ func (ip *Processor) updateButtonState(button constants.VirtualButton, pressed b
 
 	if pressed {
 		ip.addToSequenceBuffer(button, now)
-		ip.checkChords(now)
-		ip.checkSequences(now)
+		ip.blockStrictChords(button)
+		callbacks = append(callbacks, ip.checkChords(now)...)
+		callbacks = append(callbacks, ip.checkSequences(now)...)
 	} else {
-		ip.checkChordReleases()
+		callbacks = append(callbacks, ip.checkChordReleases()...)
 	}
+}
+
+func (c *registeredCombo) has(button constants.VirtualButton) bool {
+	for _, b := range c.Buttons {
+		if b == button {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *registeredCombo) stopPending() {
+	if c.pending != nil {
+		c.pending.Stop()
+		c.pending = nil
+	}
+}
+
+func (ip *Processor) anyPressed(buttons []constants.VirtualButton) bool {
+	for _, b := range buttons {
+		if ip.buttonStates[b].Pressed {
+			return true
+		}
+	}
+	return false
+}
+
+func (ip *Processor) otherPressed(c *registeredCombo) bool {
+	for b, state := range ip.buttonStates {
+		if state.Pressed && !c.has(b) {
+			return true
+		}
+	}
+	return false
+}
+
+func (ip *Processor) blockStrictChords(button constants.VirtualButton) {
+	for _, combo := range ip.registeredCombos {
+		if combo.Type != ComboTypeChord || !combo.Chord.Strict || combo.has(button) {
+			continue
+		}
+		combo.stopPending()
+		if ip.anyPressed(combo.Buttons) {
+			combo.blocked = true
+		}
+	}
+}
+
+func (ip *Processor) triggerChord(combo *registeredCombo) []ComboCallback {
+	combo.active = true
+	ip.comboEventQueue = append(ip.comboEventQueue, &ComboEvent{
+		ComboID:   combo.ID,
+		ComboType: ComboTypeChord,
+		Buttons:   combo.Buttons,
+		Triggered: true,
+	})
+	if combo.Chord.OnTrigger != nil {
+		return []ComboCallback{combo.Chord.OnTrigger}
+	}
+	return nil
+}
+
+func (ip *Processor) startHold(combo *registeredCombo) {
+	var timer *time.Timer
+	timer = time.AfterFunc(combo.Chord.Hold, func() {
+		ip.comboMu.Lock()
+		if combo.pending != timer {
+			ip.comboMu.Unlock()
+			return
+		}
+		combo.pending = nil
+		callbacks := ip.triggerChord(combo)
+		ip.comboMu.Unlock()
+		for _, cb := range callbacks {
+			cb()
+		}
+	})
+	combo.pending = timer
 }
 
 // addToSequenceBuffer adds a button press to the sequence buffer
@@ -592,10 +698,10 @@ func (ip *Processor) addToSequenceBuffer(button constants.VirtualButton, t time.
 }
 
 // checkChords checks if any chord combinations are satisfied
-func (ip *Processor) checkChords(now time.Time) {
-	for i := range ip.registeredCombos {
-		combo := &ip.registeredCombos[i]
-		if combo.Type != ComboTypeChord || combo.active {
+func (ip *Processor) checkChords(now time.Time) []ComboCallback {
+	var callbacks []ComboCallback
+	for _, combo := range ip.registeredCombos {
+		if combo.Type != ComboTypeChord || combo.active || combo.pending != nil || combo.blocked {
 			continue
 		}
 
@@ -616,54 +722,64 @@ func (ip *Processor) checkChords(now time.Time) {
 			}
 		}
 
-		if allPressed && latestPress.Sub(earliestPress) <= combo.Chord.Window {
-			combo.active = true
-			ip.comboEventQueue = append(ip.comboEventQueue, &ComboEvent{
-				ComboID:   combo.ID,
-				ComboType: ComboTypeChord,
-				Buttons:   combo.Buttons,
-				Triggered: true,
-			})
-			// Call the callback if provided
-			if combo.Chord.OnTrigger != nil {
-				combo.Chord.OnTrigger()
-			}
+		if !allPressed || latestPress.Sub(earliestPress) > combo.Chord.Window {
+			continue
 		}
+		if combo.Chord.Strict && ip.otherPressed(combo) {
+			combo.blocked = true
+			continue
+		}
+		if combo.Chord.Hold > 0 {
+			ip.startHold(combo)
+			continue
+		}
+		callbacks = append(callbacks, ip.triggerChord(combo)...)
 	}
+	return callbacks
 }
 
 // checkChordReleases checks if any active chords are released
-func (ip *Processor) checkChordReleases() {
-	for i := range ip.registeredCombos {
-		combo := &ip.registeredCombos[i]
-		if combo.Type != ComboTypeChord || !combo.active {
+func (ip *Processor) checkChordReleases() []ComboCallback {
+	var callbacks []ComboCallback
+	for _, combo := range ip.registeredCombos {
+		if combo.Type != ComboTypeChord {
 			continue
 		}
-
+		if combo.blocked && !ip.anyPressed(combo.Buttons) {
+			combo.blocked = false
+		}
+		allPressed := true
 		for _, btn := range combo.Buttons {
-			state, exists := ip.buttonStates[btn]
-			if !exists || !state.Pressed {
-				combo.active = false
-				ip.comboEventQueue = append(ip.comboEventQueue, &ComboEvent{
-					ComboID:   combo.ID,
-					ComboType: ComboTypeChord,
-					Buttons:   combo.Buttons,
-					Triggered: false,
-				})
-				// Call the release callback if provided
-				if combo.Chord.OnRelease != nil {
-					combo.Chord.OnRelease()
-				}
+			if !ip.buttonStates[btn].Pressed {
+				allPressed = false
 				break
 			}
 		}
+		if allPressed {
+			continue
+		}
+		combo.stopPending()
+		if !combo.active {
+			continue
+		}
+		combo.active = false
+		ip.comboEventQueue = append(ip.comboEventQueue, &ComboEvent{
+			ComboID:   combo.ID,
+			ComboType: ComboTypeChord,
+			Buttons:   combo.Buttons,
+			Triggered: false,
+		})
+		if combo.Chord.OnRelease != nil {
+			callbacks = append(callbacks, combo.Chord.OnRelease)
+		}
 	}
+	return callbacks
 }
 
 // checkSequences checks if any sequence combinations are complete
-func (ip *Processor) checkSequences(now time.Time) {
-	for i := range ip.registeredCombos {
-		combo := &ip.registeredCombos[i]
+func (ip *Processor) checkSequences(now time.Time) []ComboCallback {
+	var callbacks []ComboCallback
+	for _, combo := range ip.registeredCombos {
 		if combo.Type != ComboTypeSequence {
 			continue
 		}
@@ -675,14 +791,14 @@ func (ip *Processor) checkSequences(now time.Time) {
 				Buttons:   combo.Buttons,
 				Triggered: true,
 			})
-			// Call the callback if provided
 			if combo.Sequence.OnTrigger != nil {
-				combo.Sequence.OnTrigger()
+				callbacks = append(callbacks, combo.Sequence.OnTrigger)
 			}
 			// Clear the matched portion from buffer to prevent re-triggering
 			ip.sequenceBuffer = ip.sequenceBuffer[:0]
 		}
 	}
+	return callbacks
 }
 
 // matchesSequence checks if the sequence buffer matches a sequence combo
