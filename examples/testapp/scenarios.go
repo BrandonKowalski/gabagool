@@ -333,3 +333,43 @@ func processScenarios() []scenario {
 		}},
 	}
 }
+
+func toastScenarios() []scenario {
+	return []scenario{
+		{"Bottom", func() (string, error) {
+			gaba.ShowToast("Saved to the bottom of the screen", gaba.ToastOptions{Position: gaba.ToastBottom})
+			return "Toast at the bottom for " + gaba.DefaultToastDuration.String(), nil
+		}},
+		{"Top", func() (string, error) {
+			gaba.ShowToast("A toast at the top", gaba.ToastOptions{Position: gaba.ToastTop})
+			return "Toast at the top for " + gaba.DefaultToastDuration.String(), nil
+		}},
+		{"Center", func() (string, error) {
+			gaba.ShowToast("A toast in the center", gaba.ToastOptions{Position: gaba.ToastCenter})
+			return "Toast in the center for " + gaba.DefaultToastDuration.String(), nil
+		}},
+		{"Three queued", func() (string, error) {
+			gaba.ShowToast("First of three", gaba.ToastOptions{})
+			gaba.ShowToast("Second of three, at the top", gaba.ToastOptions{Position: gaba.ToastTop})
+			gaba.ShowToast("Third of three, in the center", gaba.ToastOptions{Position: gaba.ToastCenter})
+			return "Three toasts queued, shown one after another", nil
+		}},
+		{"6 s toast while a List is open", func() (string, error) {
+			gaba.ShowToast("This toast stays for 6 seconds", gaba.ToastOptions{Duration: 6 * time.Second})
+			if _, err := runList(gaba.DefaultListOptions("Toast over a List", numbered("Item", 20))); err != nil && !errors.Is(err, gaba.ErrCancelled) {
+				return "", err
+			}
+			return "6 s toast shown over a List", nil
+		}},
+		{"Clear", func() (string, error) {
+			gaba.ShowToast("Cleared after 2 seconds", gaba.ToastOptions{Duration: 10 * time.Second})
+			gaba.ShowToast("Queued, never shown", gaba.ToastOptions{Duration: 10 * time.Second})
+			return processResult(gaba.ProcessMessage("Clearing toasts in 2 seconds", gaba.ProcessMessageOptions{}, func() (string, error) {
+				time.Sleep(2 * time.Second)
+				gaba.ClearToasts()
+				time.Sleep(1500 * time.Millisecond)
+				return "ClearToasts removed the shown and the queued toast", nil
+			}))
+		}},
+	}
+}

@@ -36,6 +36,9 @@ func sections() []section {
 		{"Selection", selectionScenarios()},
 		{"Process", processScenarios()},
 		{"Options List", optionsScenarios()},
+		{"Detail", detailScenarios()},
+		{"Downloads", downloadScenarios()},
+		{"Toasts", toastScenarios()},
 		{"Input", inputScenarios()},
 		{"Diagnostics", diagnosticScenarios()},
 	}

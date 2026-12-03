@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
@@ -53,5 +54,25 @@ func inputScenarios() []scenario {
 		chordScenario("Chord hold 5s, strict", 5*time.Second, true),
 		chordScenario("Chord hold 5s, not strict", 5*time.Second, false),
 		chordScenario("Chord, no hold", 0, false),
+		inputCaptureScenario(),
 	}
+}
+
+func inputCaptureScenario() scenario {
+	return scenario{"Input capture, 3 buttons", func() (string, error) {
+		m := gaba.ShowInputCapture(gaba.InputCaptureOptions{
+			Title: "Input capture test",
+			Buttons: []gaba.InputCaptureButton{
+				{Button: constants.VirtualButtonA, DisplayName: "A Button"},
+				{Button: constants.VirtualButtonB, DisplayName: "B Button"},
+				{Button: constants.VirtualButtonUp, DisplayName: "D-Pad Up"},
+			},
+		})
+		if m == nil {
+			return "", errors.New("no mapping returned")
+		}
+		return fmt.Sprintf("Keyboard %d, controller buttons %d, controller hats %d\nJoystick buttons %d, axes %d, hats %d\nNot saved",
+			len(m.KeyboardMap), len(m.ControllerButtonMap), len(m.ControllerHatMap),
+			len(m.JoystickButtonMap), len(m.JoystickAxisMap), len(m.JoystickHatMap)), nil
+	}}
 }

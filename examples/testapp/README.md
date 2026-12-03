@@ -10,7 +10,10 @@ An interactive app that opens every screen gabagool v3 ships, with the variants 
 - Selection: descriptions, two options, one option, back disabled, names too long to fit
 - Process: plain, progress bar, cancellable, failing, instant, no progress value, image, image with text and bar
 - Options List: every option type (list picker on X, keyboard, masked, URL, color picker, clickable, options shown by another option), a long list that starts at row 25, list picker on A, action buttons
-- Input: the L1 + R1 + Start + Select chord with a 5 second hold, strict and not strict, and with no hold
+- Detail: every section type on one screen (slideshow of 3 generated images, info, two dropdowns, images left and centered, a 6 row table in each grid style, a long description), a screen with no sections, and Y as the action button. The result shows the action and each dropdown selection
+- Downloads: 3 Fetch rows, 8 rows with 2 at a time, a Fetch that fails, a Fetch that ignores cancel for 3 seconds, an HTTP download from a local test server with a throttled 5 MiB body, and auto-continue
+- Toasts: bottom, top, center, three queued, a 6 second toast while a List is open, and clear
+- Input: the L1 + R1 + Start + Select chord with a 5 second hold, strict and not strict, and with no hold; input capture for A, B and Up, which shows the mapping counts and does not save the mapping
 - Diagnostics: SDL compiled and linked versions, window size, renderer and vsync, log path
 
 ## On a device (NextUI)
