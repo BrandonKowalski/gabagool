@@ -184,7 +184,7 @@ func isDirection(b constants.VirtualButton) bool {
 func (s *ListScreen) setShowingHelp(on bool) {
 	s.showingHelp = on
 	if s.help != nil {
-		s.help.ShowingHelp = on
+		s.help.show(on)
 	}
 }
 
@@ -193,31 +193,25 @@ func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
 		delete(s.swallowed, ev.Button)
 		return Outcome{}
 	}
+	if s.showingHelp {
+		switch ev.Button {
+		case constants.VirtualButtonUp:
+			s.help.scroll(-1)
+		case constants.VirtualButtonDown:
+			s.help.scroll(1)
+		default:
+			if !ev.Repeat {
+				s.setShowingHelp(false)
+			}
+		}
+		s.swallowed[ev.Button] = true
+		return Outcome{}
+	}
 	if ev.Repeat && s.swallowed[ev.Button] {
 		return Outcome{}
 	}
 	st := s.state()
 	items := s.Options.Items
-
-	if s.showingHelp {
-		if ev.Repeat {
-			return Outcome{}
-		}
-		s.swallowed[ev.Button] = true
-		switch ev.Button {
-		case constants.VirtualButtonUp:
-			if s.help != nil {
-				s.help.scroll(-1)
-			}
-		case constants.VirtualButtonDown:
-			if s.help != nil {
-				s.help.scroll(1)
-			}
-		default:
-			s.setShowingHelp(false)
-		}
-		return Outcome{}
-	}
 
 	if st.Reorder && !isDirection(ev.Button) {
 		st.Reorder = false

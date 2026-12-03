@@ -294,13 +294,14 @@ func TestKeyboardScreenHelpTexts(t *testing.T) {
 func TestKeyboardScreenHelp(t *testing.T) {
 	t.Run("Up and Down scroll", func(t *testing.T) {
 		h := newKbScreen(t, "", KeyboardLayoutGeneral, nil)
+		h.s.help = newHelpOverlay("Keyboard Help", make([]string, 40), "Close")
 		h.press(kbMenu, kbDown)
-		if h.s.help.ScrollOffset <= 0 || !h.s.help.ShowingHelp {
-			t.Fatalf("offset %d", h.s.help.ScrollOffset)
+		if h.s.help.scroller.Target() <= 0 || !h.s.help.ShowingHelp {
+			t.Fatalf("offset %v", h.s.help.scroller.Target())
 		}
 		h.press(kbUp)
-		if h.s.help.ScrollOffset != 0 || !h.s.help.ShowingHelp {
-			t.Fatalf("offset %d", h.s.help.ScrollOffset)
+		if h.s.help.scroller.Target() != 0 || !h.s.help.ShowingHelp {
+			t.Fatalf("offset %v", h.s.help.scroller.Target())
 		}
 		h.press(kbMenu)
 		if got := h.typed(); got != "1" {
@@ -309,9 +310,10 @@ func TestKeyboardScreenHelp(t *testing.T) {
 	})
 	t.Run("reopening resets scroll", func(t *testing.T) {
 		h := newKbScreen(t, "", KeyboardLayoutGeneral, nil)
+		h.s.help = newHelpOverlay("Keyboard Help", make([]string, 40), "Close")
 		h.press(kbMenu, kbDown, kbMenu, kbMenu)
-		if h.s.help.ScrollOffset != 0 {
-			t.Fatalf("offset %d", h.s.help.ScrollOffset)
+		if h.s.help.scroller.Target() != 0 {
+			t.Fatalf("offset %v", h.s.help.scroller.Target())
 		}
 	})
 	t.Run("Y closes help without cancelling", func(t *testing.T) {

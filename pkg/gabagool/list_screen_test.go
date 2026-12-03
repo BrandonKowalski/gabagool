@@ -306,8 +306,8 @@ func TestHelpOverlaySwallowsInput(t *testing.T) {
 	if s.List.State.Selected != 0 {
 		t.Fatalf("list moved under help: %d", s.List.State.Selected)
 	}
-	if !s.showingHelp || s.help.ScrollOffset == 0 {
-		t.Fatalf("help showing %v scroll %d", s.showingHelp, s.help.ScrollOffset)
+	if !s.showingHelp || s.help.scroller.Target() == 0 {
+		t.Fatalf("help showing %v scroll %v", s.showingHelp, s.help.scroller.Target())
 	}
 	if o := pressButton(s, constants.VirtualButtonA); o.Done {
 		t.Fatal("A under help ended the screen")
@@ -680,5 +680,75 @@ func TestListScreenDefaultsToScaledMargins(t *testing.T) {
 	opts.Margins = internal.UniformPadding(30)
 	if got := rightEdge(opts); got != 30 {
 		t.Fatalf("explicit margin %v, want 30", got)
+	}
+}
+
+func TestHelpOverlayScrollsLongText(t *testing.T) {
+	opts := testOptions(5)
+	opts.HelpButton = constants.VirtualButtonMenu
+	opts.HelpText = make([]string, 40)
+	for i := range opts.HelpText {
+		opts.HelpText[i] = fmt.Sprintf("Help line %d", i)
+	}
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonMenu)
+	if !s.showingHelp || s.help.scroller.Target() != 0 {
+		t.Fatalf("help showing %v target %v", s.showingHelp, s.help.scroller.Target())
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	step := s.help.scroller.Target()
+	if step <= 0 {
+		t.Fatalf("target %v", step)
+	}
+	if s.help.scroller.MaxOffset() <= 0 {
+		t.Fatalf("max %v", s.help.scroller.MaxOffset())
+	}
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown, Pressed: true, Repeat: true})
+	if got := s.help.scroller.Target(); got != min(2*step, s.help.scroller.MaxOffset()) {
+		t.Fatalf("repeat target %v", got)
+	}
+	s.HandleInput(ui.Event{Button: constants.VirtualButtonDown})
+	if s.List.State.Selected != 0 {
+		t.Fatalf("list moved under help: %d", s.List.State.Selected)
+	}
+
+	surface, err := sdl.CreateRGBSurfaceWithFormat(0, 640, 480, 32, uint32(sdl.PIXELFORMAT_RGBA32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer surface.Free()
+	r, err := sdl.CreateSoftwareRenderer(surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Destroy()
+	t.Cleanup(internal.ResetTextCache)
+	theme := internal.GetTheme()
+	theme.HighlightColor = pillColor
+	internal.SetTheme(theme)
+	r.SetDrawColor(0, 0, 0, 255)
+	r.Clear()
+	s.Root().Draw(internal.NewDrawer(r))
+	buf := snapshot(t, r, sdl.Rect{W: 640, H: 480})
+	lit := 0
+	for i := 0; i < len(buf); i += 4 {
+		if buf[i] == pillColor.R && buf[i+1] == pillColor.G && buf[i+2] == pillColor.B {
+			t.Fatal("list pill visible under help")
+		}
+		if buf[i] != 0 || buf[i+1] != 0 || buf[i+2] != 0 {
+			lit++
+		}
+	}
+	if lit == 0 {
+		t.Fatal("help drew nothing")
+	}
+
+	pressButton(s, constants.VirtualButtonB)
+	if s.showingHelp || s.help.ShowingHelp {
+		t.Fatal("B did not close help")
+	}
+	pressButton(s, constants.VirtualButtonMenu)
+	if s.help.scroller.Target() != 0 || s.help.scroller.Offset() != 0 {
+		t.Fatalf("reopen target %v offset %v", s.help.scroller.Target(), s.help.scroller.Offset())
 	}
 }

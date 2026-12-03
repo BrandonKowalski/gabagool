@@ -124,18 +124,12 @@ func (s *KeyboardScreen) Result() (*KeyboardResult, error) {
 
 func (s *KeyboardScreen) setShowingHelp(on bool) {
 	s.showingHelp = on
-	s.help.ShowingHelp = on
-	if on {
-		s.help.ScrollOffset = 0
-	}
+	s.help.show(on)
 }
 
 func (s *KeyboardScreen) HandleInput(ev ui.Event) Outcome {
 	if !ev.Pressed {
 		delete(s.swallowed, ev.Button)
-		return Outcome{}
-	}
-	if ev.Repeat && s.swallowed[ev.Button] {
 		return Outcome{}
 	}
 	if isDirection(ev.Button) && !ev.Repeat {
@@ -147,18 +141,20 @@ func (s *KeyboardScreen) HandleInput(ev ui.Event) Outcome {
 	}
 
 	if s.showingHelp {
-		if ev.Repeat {
-			return Outcome{}
-		}
-		s.swallowed[ev.Button] = true
 		switch ev.Button {
 		case constants.VirtualButtonUp:
 			s.help.scroll(-1)
 		case constants.VirtualButtonDown:
 			s.help.scroll(1)
 		default:
-			s.setShowingHelp(false)
+			if !ev.Repeat {
+				s.setShowingHelp(false)
+			}
 		}
+		s.swallowed[ev.Button] = true
+		return Outcome{}
+	}
+	if ev.Repeat && s.swallowed[ev.Button] {
 		return Outcome{}
 	}
 
