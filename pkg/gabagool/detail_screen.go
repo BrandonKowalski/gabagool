@@ -132,7 +132,23 @@ func (s *DetailScreenModel) openDropdown() bool {
 		return false
 	}
 	target.open()
+	s.reveal(target)
 	return true
+}
+
+func (s *DetailScreenModel) reveal(d *dropdownSection) {
+	if !d.expanded {
+		return
+	}
+	rowH := ui.T().RowHeight
+	top := d.Bounds().Y - s.content.rect.Y + float32(d.highlighted)*rowH
+	viewH := s.body.rect.H
+	if top+rowH > s.scroll.Target()+viewH {
+		s.scroll.ScrollTo(top + rowH - viewH)
+	}
+	if top < s.scroll.Target() {
+		s.scroll.ScrollTo(top)
+	}
 }
 
 func (s *DetailScreenModel) slideshow() *slideshowSection {
@@ -204,6 +220,9 @@ func (s *DetailScreenModel) HandleInput(ev ui.Event) Outcome {
 		return Outcome{}
 	}
 	if d := s.expandedDropdown(); d != nil && d.HandleInput(ev) {
+		if !ev.Repeat {
+			s.reveal(d)
+		}
 		return Outcome{}
 	}
 	switch ev.Button {

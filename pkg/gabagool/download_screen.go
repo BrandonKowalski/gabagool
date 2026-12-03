@@ -174,10 +174,16 @@ func (s *DownloadScreen) finish(err error) (*DownloadResult, error) {
 		s.dm.cancelAllDownloads()
 		s.cancelled = true
 	}
-	s.dm.wait()
 	if err != nil && !errors.Is(err, ErrQuit) {
+		s.dm.wait()
 		return nil, err
 	}
+	return s.Result()
+}
+
+func (s *DownloadScreen) Result() (*DownloadResult, error) {
+	s.dm.wait()
+	s.dm.updateJobStatus()
 	if s.cancelled {
 		return nil, ErrCancelled
 	}

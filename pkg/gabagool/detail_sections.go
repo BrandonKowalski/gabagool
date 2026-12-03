@@ -108,10 +108,12 @@ func buildSection(sec Section, opts DetailScreenOptions, maxImgW, maxImgH float3
 
 type infoSection struct {
 	*sectionFrame
+	rows []*infoRow
 }
 
 type infoRow struct {
-	label, value *ui.Text
+	label ui.Component
+	value *ui.Text
 }
 
 func newInfoSection(sec Section, opts DetailScreenOptions) *infoSection {
@@ -121,7 +123,9 @@ func newInfoSection(sec Section, opts DetailScreenOptions) *infoSection {
 		row := &infoRow{}
 		switch {
 		case item.Label != "" && item.Value != "":
-			row.label = leftText(item.Label+":", opts.MetadataColor)
+			label := ui.NewLabel(item.Label+":", internal.Fonts.SmallFont, opts.MetadataColor)
+			label.Align = constants.TextAlignLeft
+			row.label = label
 		case item.Label != "":
 			row.label = leftText(item.Label, opts.MetadataColor)
 		}
@@ -132,6 +136,7 @@ func newInfoSection(sec Section, opts DetailScreenOptions) *infoSection {
 			continue
 		}
 		rows = append(rows, row)
+		s.rows = append(s.rows, row)
 	}
 	var content ui.Component
 	if len(rows) > 0 {
@@ -144,6 +149,9 @@ func newInfoSection(sec Section, opts DetailScreenOptions) *infoSection {
 func (r *infoRow) labelWidth(w float32) float32 {
 	if r.label == nil {
 		return 0
+	}
+	if r.value != nil && w != ui.Unbounded {
+		w = max(float32(int32(w/2))-ui.T().SpaceS, 0)
 	}
 	return min(r.label.Measure(ui.Constraints{MaxW: w, MaxH: ui.Unbounded}).W, w)
 }
@@ -176,7 +184,8 @@ func (r *infoRow) Layout(rect sdl.FRect) {
 	rect = roundRect(rect)
 	lw := r.labelWidth(rect.W)
 	if r.label != nil {
-		r.label.Layout(sdl.FRect{X: rect.X, Y: rect.Y, W: lw, H: rect.H})
+		lh := r.label.Measure(ui.Constraints{MaxW: max(lw, 1), MaxH: ui.Unbounded}).H
+		r.label.Layout(sdl.FRect{X: rect.X, Y: rect.Y, W: lw, H: min(lh, rect.H)})
 	}
 	if r.value != nil {
 		vw := r.valueWidth(rect.W, lw)
@@ -184,7 +193,11 @@ func (r *infoRow) Layout(rect sdl.FRect) {
 	}
 }
 
-func (r *infoRow) Update(dt time.Duration) {}
+func (r *infoRow) Update(dt time.Duration) {
+	if r.label != nil {
+		r.label.Update(dt)
+	}
+}
 
 func (r *infoRow) Draw(d *ui.Drawer) {
 	if r.label != nil {

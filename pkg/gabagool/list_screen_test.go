@@ -752,3 +752,17 @@ func TestHelpOverlayScrollsLongText(t *testing.T) {
 		t.Fatalf("reopen target %v offset %v", s.help.scroller.Target(), s.help.scroller.Offset())
 	}
 }
+
+func TestHelpButtonWithoutOverlayDoesNotShowHelp(t *testing.T) {
+	s := newTestScreen(t, testOptions(5))
+	s.Options.HelpButton = constants.VirtualButtonMenu
+	pressButton(s, constants.VirtualButtonMenu)
+	if s.showingHelp {
+		t.Fatal("help shown without an overlay")
+	}
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonUp)
+	if s.List.State.Selected != 0 {
+		t.Fatalf("selected %d after Down and Up", s.List.State.Selected)
+	}
+}

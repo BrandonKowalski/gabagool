@@ -182,10 +182,11 @@ func isDirection(b constants.VirtualButton) bool {
 }
 
 func (s *ListScreen) setShowingHelp(on bool) {
-	s.showingHelp = on
-	if s.help != nil {
-		s.help.show(on)
+	if s.help == nil {
+		return
 	}
+	s.showingHelp = on
+	s.help.show(on)
 }
 
 func (s *ListScreen) HandleInput(ev ui.Event) Outcome {

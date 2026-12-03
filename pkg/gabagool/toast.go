@@ -6,6 +6,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
+	"github.com/veandco/go-sdl2/ttf"
 )
 
 type ToastPosition = internal.ToastPosition
@@ -42,24 +43,42 @@ func toastRect(pos ToastPosition, screenW, screenH, boxW, boxH float32, t ui.Tok
 	return sdl.FRect{X: x, Y: y, W: boxW, H: boxH}
 }
 
+func toastText(font *ttf.Font, message string, maxW float32) string {
+	return internal.Ellipsize(message, int32(maxW), func(s string) int32 {
+		w, _, err := font.SizeUTF8(s)
+		if err != nil {
+			return int32(maxW) + 1
+		}
+		return int32(w)
+	})
+}
+
 func drawToast(d *ui.Drawer, renderer *sdl.Renderer, screenW, screenH int32) {
 	message, opts, ok := internal.ActiveToast(time.Now())
 	if !ok {
-		return
-	}
-	theme := internal.GetTheme()
-	tex, textW, textH := internal.RenderTextCached(renderer, internal.Fonts.SmallFont, message, theme.HighlightedTextColor)
-	if tex == nil {
 		return
 	}
 	t := ui.T()
 	padX := t.PillPaddingX + t.SpaceS
 	padY := t.SpaceM + round32(t.SpaceXS/2)
 	maxTextW := float32(screenW) - 2*(t.ScreenMargin+t.SpaceL) - 2*padX
-	shownW := min(float32(textW), maxTextW)
-	if shownW <= 0 {
+	if maxTextW <= 0 {
 		return
 	}
+	font := internal.Fonts.SmallFont
+	if font == nil {
+		return
+	}
+	message = toastText(font, message, maxTextW)
+	if message == "" {
+		return
+	}
+	theme := internal.GetTheme()
+	tex, textW, textH := internal.RenderTextCached(renderer, font, message, theme.HighlightedTextColor)
+	if tex == nil {
+		return
+	}
+	shownW := min(float32(textW), maxTextW)
 	box := toastRect(opts.Position, float32(screenW), float32(screenH), shownW+2*padX, float32(textH)+2*padY, t)
 	internal.FillRounded(d, box, box.H/2, theme.HighlightColor)
 	src := sdl.Rect{W: int32(shownW), H: textH}

@@ -396,3 +396,38 @@ func TestDownloadManagerEmptyNeedsNoWindow(t *testing.T) {
 		t.Fatalf("result %+v err %v", res, err)
 	}
 }
+
+func TestDownloadScreenResultWithoutRun(t *testing.T) {
+	h := newDownloadHarness(t, []Download{downloadFetchDone("One"), downloadFetchDone("Two")}, DownloadManagerOptions{})
+	h.tickUntil(t, func(Outcome) bool { return h.s.dm.isAllComplete })
+	res, err := h.s.Result()
+	if err != nil || res == nil {
+		t.Fatalf("result %+v err %v", res, err)
+	}
+	if len(res.Completed) != 2 || len(res.Failed) != 0 {
+		t.Fatalf("completed %d failed %d", len(res.Completed), len(res.Failed))
+	}
+	names := map[string]bool{}
+	for _, d := range res.Completed {
+		names[d.DisplayName] = true
+	}
+	if !names["One"] || !names["Two"] {
+		t.Fatalf("completed %v", names)
+	}
+}
+
+func TestDownloadScreenResultAfterCancel(t *testing.T) {
+	started := make(chan struct{})
+	h := newDownloadHarness(t, []Download{{DisplayName: "Slow", Fetch: func(ctx context.Context, report func(done, total int64)) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}}}, DownloadManagerOptions{})
+	h.frame()
+	<-started
+	h.press(constants.VirtualButtonY)
+	res, err := h.s.Result()
+	if res != nil || !errors.Is(err, ErrCancelled) {
+		t.Fatalf("result %+v err %v", res, err)
+	}
+}

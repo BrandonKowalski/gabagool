@@ -489,3 +489,52 @@ func TestDetailNothingUnderFooter(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailOpenDropdownScrollsIntoView(t *testing.T) {
+	useTestUI(t)
+	options := []DropdownOption{
+		{Label: "Zero", Value: "0"},
+		{Label: "One", Value: "1"},
+		{Label: "Two", Value: "2"},
+		{Label: "Three", Value: "3"},
+		{Label: "Four", Value: "4"},
+	}
+	h := newDetailHarness(t, detailOptions(
+		NewDescriptionSection("One", detailLongText()),
+		NewDescriptionSection("Two", detailLongText()),
+		NewDropdownSection("Pick", "pick", options, 0),
+	))
+	h.frame()
+	h.s.scroll.ScrollTo(ui.Unbounded)
+	h.frame()
+	h.settle()
+	d := detailDropdown(h)
+	view := h.s.body.rect
+	if bottom := d.Bounds().Y + d.Bounds().H; bottom > view.Y+view.H || bottom < view.Y+view.H-2*ui.T().RowHeight {
+		t.Fatalf("dropdown box bottom %v not at viewport bottom %v", bottom, view.Y+view.H)
+	}
+	inView := func(step string) {
+		t.Helper()
+		row := sdl.FRect{X: d.Bounds().X, Y: d.Bounds().Y + float32(d.highlighted)*ui.T().RowHeight, W: d.Bounds().W, H: ui.T().RowHeight}
+		view := h.s.body.rect
+		if row.Y < view.Y || row.Y+row.H > view.Y+view.H {
+			t.Fatalf("%s: highlighted row %d at %v outside viewport %v", step, d.highlighted, row, view)
+		}
+	}
+	h.press(constants.VirtualButtonA)
+	if !d.expanded {
+		t.Fatal("dropdown did not open")
+	}
+	h.frame()
+	h.settle()
+	inView("open")
+	for i := 1; i < len(options); i++ {
+		h.press(constants.VirtualButtonDown)
+		h.frame()
+		h.settle()
+		inView("down")
+	}
+	if d.highlighted != len(options)-1 {
+		t.Fatalf("highlight %d, want last", d.highlighted)
+	}
+}

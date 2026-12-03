@@ -118,18 +118,25 @@ func httpScenario() (string, error) {
 		{URL: srv.URL + "/first.bin", Location: filepath.Join(dir, "first.bin")},
 		{URL: srv.URL + "/second.bin", Location: filepath.Join(dir, "second.bin"), DisplayName: "Second file, with a display name"},
 	}
-	summary, err := downloadSummary(gaba.DownloadManager(downloads, map[string]string{"X-Test": "gabagool"}, gaba.DownloadManagerOptions{}))
+	res, err := gaba.DownloadManager(downloads, map[string]string{"X-Test": "gabagool"}, gaba.DownloadManagerOptions{})
+	var lines []string
+	for _, d := range downloads {
+		for _, path := range []string{d.Location, d.Location + ".part"} {
+			if info, statErr := os.Stat(path); statErr == nil {
+				lines = append(lines, fmt.Sprintf("%s: %d bytes on disk", filepath.Base(path), info.Size()))
+			} else {
+				lines = append(lines, fmt.Sprintf("%s: not on disk", filepath.Base(path)))
+			}
+		}
+	}
+	if err != nil {
+		return strings.Join(lines, "\n"), err
+	}
+	summary, err := downloadSummary(res, nil)
 	if err != nil {
 		return "", err
 	}
-	for _, d := range downloads {
-		if info, statErr := os.Stat(d.Location); statErr == nil {
-			summary += fmt.Sprintf("\n%s: %d bytes on disk", filepath.Base(d.Location), info.Size())
-		} else {
-			summary += fmt.Sprintf("\n%s: not on disk", filepath.Base(d.Location))
-		}
-	}
-	return summary, nil
+	return summary + "\n" + strings.Join(lines, "\n"), nil
 }
 
 func downloadScenarios() []scenario {

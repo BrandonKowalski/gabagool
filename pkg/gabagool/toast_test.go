@@ -1,6 +1,7 @@
 package gabagool
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -98,5 +99,28 @@ func TestToastSurvivesNestedRun(t *testing.T) {
 	time.Sleep(700 * time.Millisecond)
 	if _, _, ok := internal.ActiveToast(time.Now()); ok {
 		t.Error("toast outlived its duration")
+	}
+}
+
+func TestToastTextEllipsizesLongMessage(t *testing.T) {
+	useTestUI(t)
+	font := internal.Fonts.SmallFont
+	width := func(s string) int32 {
+		w, _, err := font.SizeUTF8(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int32(w)
+	}
+	if got := toastText(font, "Saved", 400); got != "Saved" {
+		t.Fatalf("short message became %q", got)
+	}
+	long := "A toast message that is far too long to fit inside the toast box on this screen"
+	got := toastText(font, long, 200)
+	if !strings.HasSuffix(got, "…") || len(got) >= len(long) {
+		t.Fatalf("long message not ellipsized: %q", got)
+	}
+	if w := width(got); w > 200 {
+		t.Fatalf("ellipsized width %d over 200", w)
 	}
 }

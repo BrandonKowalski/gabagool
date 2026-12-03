@@ -2,16 +2,10 @@ package internal
 
 import "github.com/veandco/go-sdl2/sdl"
 
-const defaultMaxCacheSize = 5
-
 type TextureCache struct {
 	textures map[string]*sdl.Texture
 	order    []string // tracks insertion order for LRU eviction
 	maxSize  int
-}
-
-func NewTextureCache() *TextureCache {
-	return NewTextureCacheWithSize(defaultMaxCacheSize)
 }
 
 func NewTextureCacheWithSize(maxSize int) *TextureCache {

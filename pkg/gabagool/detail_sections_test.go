@@ -68,6 +68,23 @@ func TestInfoSectionShowsValueWithoutLabel(t *testing.T) {
 	}
 }
 
+func TestInfoLongLabelKeepsHalfForValue(t *testing.T) {
+	useTestUI(t)
+	opts := DefaultInfoScreenOptions()
+	long := strings.Repeat("Very long metadata label ", 20)
+	short := buildSection(NewInfoSection("Info", []MetadataItem{{Label: "Size", Value: "12 MB"}}), opts, 320, 240)
+	wide := buildSection(NewInfoSection("Info", []MetadataItem{{Label: long, Value: "12 MB"}}), opts, 320, 240).(*infoSection)
+	const w = 600
+	if got, want := sectionHeight(wide, w), sectionHeight(short, w); got != want {
+		t.Fatalf("long label row height %v, want %v", got, want)
+	}
+	wide.Layout(sdl.FRect{W: w, H: sectionHeight(wide, w)})
+	r := wide.rows[0]
+	if vw := r.valueWidth(w, r.labelWidth(w)); vw < w/2 {
+		t.Fatalf("value width %v under half of %v", vw, w)
+	}
+}
+
 func TestTableHeaderGrowsWhenWrapped(t *testing.T) {
 	useTestUI(t)
 	tk := ui.T()
@@ -225,7 +242,7 @@ func testViews(t *testing.T, n int) []*imageView {
 	for i := 0; i < n; i++ {
 		tex, err := internal.GetWindow().Renderer.CreateTexture(sdl.PIXELFORMAT_RGBA8888, sdl.TEXTUREACCESS_STATIC, 40, 20)
 		if err != nil {
-			t.Skipf("no texture: %v", err)
+			t.Fatalf("no texture: %v", err)
 		}
 		views = append(views, &imageView{tex: tex, w: 40, h: 20, maxW: 400, maxH: 400})
 	}
