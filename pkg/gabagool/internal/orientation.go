@@ -2,7 +2,7 @@ package internal
 
 // DisplayOrientation specifies the clockwise rotation applied to the display output.
 // When a non-Normal orientation is set, all rendering is done to an intermediate canvas
-// texture which is then rotated onto the physical screen during Present().
+// texture which is then rotated onto the physical screen.
 type DisplayOrientation int
 
 const (

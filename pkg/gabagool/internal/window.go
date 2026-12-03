@@ -23,7 +23,6 @@ type Window struct {
 	PowerButtonConfig  PowerButtonConfig
 	powerButtonStarted bool
 	hasVSync           bool
-	lastPresentTime    uint64
 	orientation        DisplayOrientation
 	canvas             *sdl.Texture // intermediate render target for rotation (nil when OrientationNormal)
 	physW, physH       int32        // physical screen dimensions
@@ -110,8 +109,8 @@ func initWindowWithSize(title string, width, height int32, displayBackground boo
 
 	// SetLogicalSize is only used for the normal (no-rotation) case.
 	// When a canvas is used for rotation, SetLogicalSize must NOT be active:
-	// SDL2 would apply the logical->screen transform to the CopyEx dst rect in
-	// Present(), placing the canvas at the wrong position/scale on screen.
+	// SDL2 would apply the logical->screen transform to the CopyEx dst rect,
+	// placing the canvas at the wrong position/scale on screen.
 	if orientation == OrientationNormal {
 		renderer.SetLogicalSize(logicalW, logicalH)
 	}
@@ -143,7 +142,7 @@ func initWindowWithSize(title string, width, height int32, displayBackground boo
 	}
 
 	// Create an intermediate canvas texture when rotation is needed.
-	// All UI rendering goes to this canvas; Present() rotates it onto the screen.
+	// All UI rendering goes to this canvas.
 	if orientation != OrientationNormal {
 		canvas, err := renderer.CreateTexture(sdl.PIXELFORMAT_RGBA8888, sdl.TEXTUREACCESS_TARGET, logicalW, logicalH)
 		if err != nil {
@@ -234,21 +233,6 @@ func (window *Window) GetHeight() int32 {
 func (window *Window) RenderBackground() {
 	if window.Background != nil {
 		window.Renderer.Copy(window.Background, nil, &sdl.Rect{X: 0, Y: 0, W: window.GetWidth(), H: window.GetHeight()})
-	}
-}
-
-// Present swaps the render buffer and enforces ~60fps frame timing
-// when VSync is not available. Use this instead of renderer.Present().
-// When a rotation orientation is set, this rotates the canvas texture onto the screen.
-func (w *Window) Present() {
-	w.PresentFrame()
-
-	if !w.hasVSync {
-		now := sdl.GetTicks64()
-		if elapsed := now - w.lastPresentTime; elapsed < 16 {
-			sdl.Delay(uint32(16 - elapsed))
-		}
-		w.lastPresentTime = sdl.GetTicks64()
 	}
 }
 

@@ -54,7 +54,7 @@ func drawToast(d *ui.Drawer, renderer *sdl.Renderer, screenW, screenH int32) {
 	}
 	t := ui.T()
 	padX := t.PillPaddingX + t.SpaceS
-	padY := t.SpaceM + 2
+	padY := t.SpaceM + round32(t.SpaceXS/2)
 	maxTextW := float32(screenW) - 2*(t.ScreenMargin+t.SpaceL) - 2*padX
 	shownW := min(float32(textW), maxTextW)
 	if shownW <= 0 {
