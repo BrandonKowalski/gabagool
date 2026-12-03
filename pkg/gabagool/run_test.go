@@ -248,3 +248,44 @@ func TestListPresetReturnsSelection(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+type rawProbe struct {
+	*probeScreen
+	raw []sdl.Event
+}
+
+func (r *rawProbe) HandleRawInput(ev sdl.Event) Outcome {
+	r.raw = append(r.raw, ev)
+	return Outcome{Done: true}
+}
+
+func TestRunRawInputBypassesProcessor(t *testing.T) {
+	useRunWindow(t)
+	sdl.PushEvent(keyEvent(sdl.K_a, true))
+	r := &rawProbe{probeScreen: newProbe(time.Second)}
+	if err := Run(r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.raw) != 1 {
+		t.Fatalf("raw %+v", r.raw)
+	}
+	ke, ok := r.raw[0].(*sdl.KeyboardEvent)
+	if !ok || ke.Keysym.Sym != sdl.K_a {
+		t.Fatalf("raw event %#v", r.raw[0])
+	}
+	if len(r.events) != 0 {
+		t.Fatalf("HandleInput called: %+v", r.events)
+	}
+}
+
+func TestRunRawInputStillQuits(t *testing.T) {
+	useRunWindow(t)
+	pushQuit()
+	r := &rawProbe{probeScreen: newProbe(time.Second)}
+	if err := Run(r); err != ErrQuit {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.raw) != 0 {
+		t.Fatalf("raw %+v", r.raw)
+	}
+}

@@ -22,6 +22,10 @@ type Screen interface {
 	Tick(dt time.Duration) Outcome
 }
 
+type rawInputScreen interface {
+	HandleRawInput(ev sdl.Event) Outcome
+}
+
 const (
 	runRepeatDelay    = 150 * time.Millisecond
 	runRepeatInterval = 50 * time.Millisecond
@@ -105,6 +109,9 @@ func (r *runner) dispatch(ev sdl.Event) (bool, error) {
 		quitRequested = true
 		return true, ErrQuit
 	case *sdl.KeyboardEvent, *sdl.ControllerButtonEvent, *sdl.ControllerAxisEvent, *sdl.JoyButtonEvent, *sdl.JoyAxisEvent, *sdl.JoyHatEvent:
+		if raw, ok := r.screen.(rawInputScreen); ok {
+			return r.finish(raw.HandleRawInput(ev))
+		}
 		for _, in := range internal.GetInputProcessor().ProcessSDLEventAll(ev) {
 			r.repeat.SetHeld(in.Button, in.Pressed)
 			if end, err := r.deliver(ui.Event{Button: in.Button, Pressed: in.Pressed}); end {
