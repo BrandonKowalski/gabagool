@@ -1,0 +1,9 @@
+.git
+.idea
+.superpowers
+dist
+logs
+.device_logs
+docs
+nextui-sdl2
+*.log

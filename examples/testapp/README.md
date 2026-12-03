@@ -15,7 +15,7 @@ An interactive app that opens every screen gabagool v3 ships, with the variants 
 ## On a device (NextUI)
 
 ```sh
-scripts/build-testapp.sh
+./build.sh
 ```
 
 This builds `dist/Gabagool Test.pak` for arm64 in Docker. Copy that folder to `Tools/tg5040/` on the SD card and launch it from Tools. Logs are written to `logs/` inside the pak, with debug logging on so the SDL and renderer details are recorded.
