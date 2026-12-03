@@ -378,13 +378,14 @@ type dropdownSection struct {
 	highlighted int
 	expanded    bool
 	onChange    func(DropdownOption)
+	back        sdl.Color
 	labels      []*ui.Label
 	current     *ui.Label
 	rect        sdl.FRect
 }
 
 func newDropdownSection(sec Section, opts DetailScreenOptions) *dropdownSection {
-	s := &dropdownSection{id: sec.DropdownID, options: sec.DropdownOptions, onChange: sec.OnChange}
+	s := &dropdownSection{id: sec.DropdownID, options: sec.DropdownOptions, onChange: sec.OnChange, back: fade(opts.BackgroundColor, 255)}
 	if s.active() {
 		if sec.DefaultIndex >= 0 && sec.DefaultIndex < len(s.options) {
 			s.selected = sec.DefaultIndex
@@ -502,7 +503,10 @@ func (d *dropdownSection) drawBox(dr *ui.Drawer) {
 		d.drawArrow(dr, theme.TextColor)
 		return
 	}
-	internal.FillRounded(dr, d.rect, t.PillRadius, fade(theme.AccentColor, 60))
+	internal.FillRounded(dr, d.rect, t.PillRadius, fade(theme.AccentColor, 255))
+	inner := sdl.FRect{X: d.rect.X + 1, Y: d.rect.Y + 1, W: max(d.rect.W-2, 0), H: max(d.rect.H-2, 0)}
+	internal.FillRounded(dr, inner, max(t.PillRadius-1, 0), d.back)
+	internal.FillRounded(dr, inner, max(t.PillRadius-1, 0), fade(theme.AccentColor, 60))
 	dotX, _ := d.markX()
 	dot := t.SpaceS
 	for i, l := range d.labels {

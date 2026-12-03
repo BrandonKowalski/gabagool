@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
@@ -336,5 +337,39 @@ func TestEmptySectionsDrawWithoutPanic(t *testing.T) {
 				t.Fatalf("out of range default gave %+v", sel)
 			}
 		}
+	}
+}
+
+func readPixel(t *testing.T, r *sdl.Renderer, x, y int32) sdl.Color {
+	t.Helper()
+	px := make([]byte, 4)
+	if err := r.ReadPixels(&sdl.Rect{X: x, Y: y, W: 1, H: 1}, uint32(sdl.PIXELFORMAT_ABGR8888), unsafe.Pointer(&px[0]), 4); err != nil {
+		t.Skipf("no pixel read: %v", err)
+	}
+	return sdl.Color{R: px[0], G: px[1], B: px[2], A: px[3]}
+}
+
+func TestDropdownBorderOnlyWhenExpanded(t *testing.T) {
+	useRunWindow(t)
+	renderer := internal.GetWindow().Renderer
+	drawer := internal.NewDrawer(renderer)
+	accent := internal.GetTheme().AccentColor
+	d := buildSection(NewDropdownSection("Pick", "pick", dropdownOptions(), 0), DefaultInfoScreenOptions(), 320, 240).(*dropdownSection)
+	isAccent := func(c sdl.Color) bool { return c.R == accent.R && c.G == accent.G && c.B == accent.B }
+	frame := func() sdl.Color {
+		h := sectionHeight(d, 600)
+		d.Layout(sdl.FRect{X: 20, Y: 10, W: 600, H: h})
+		_ = renderer.SetDrawColor(0, 0, 0, 255)
+		_ = renderer.Clear()
+		d.Draw(drawer)
+		b := d.Bounds()
+		return readPixel(t, renderer, int32(b.X), int32(b.Y+b.H/2))
+	}
+	if c := frame(); isAccent(c) {
+		t.Fatalf("collapsed edge is accent %+v", c)
+	}
+	d.open()
+	if c := frame(); !isAccent(c) {
+		t.Fatalf("expanded edge %+v, want accent %+v", c, accent)
 	}
 }
