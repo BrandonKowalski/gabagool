@@ -73,6 +73,8 @@ type ChordOptions struct {
 	Window    time.Duration // Time window for simultaneous press (default: 100ms)
 	OnTrigger ComboCallback // Called when the chord is activated (all buttons pressed)
 	OnRelease ComboCallback // Called when the chord is released (any button released)
+	Hold      time.Duration
+	Strict    bool
 }
 
 // SequenceOptions configures sequence detection behavior
