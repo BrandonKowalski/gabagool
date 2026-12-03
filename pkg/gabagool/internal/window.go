@@ -230,6 +230,7 @@ func (window *Window) RenderBackground() {
 // when VSync is not available. Use this instead of renderer.Present().
 // When a rotation orientation is set, this rotates the canvas texture onto the screen.
 func (w *Window) Present() {
+	drawToast(w.Renderer, w.logicalW, w.logicalH)
 	if w.canvas != nil {
 		// Switch to screen as render target, clear it, then blit the canvas with rotation.
 		w.Renderer.SetRenderTarget(nil)
