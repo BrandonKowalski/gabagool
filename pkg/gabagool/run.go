@@ -99,6 +99,7 @@ func (r *runner) loop() error {
 		renderer.Clear()
 		renderer.SetDrawBlendMode(sdl.BLENDMODE_BLEND)
 		root.Draw(drawer)
+		drawToast(drawer, renderer, r.window.GetWidth(), r.window.GetHeight())
 		r.window.PresentFrame()
 	}
 }
