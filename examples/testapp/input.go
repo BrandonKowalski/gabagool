@@ -13,8 +13,7 @@ func chordScenario(name string, hold time.Duration, strict bool) scenario {
 	return scenario{name, func() (string, error) {
 		fired := make(chan time.Time, 1)
 		buttons := []constants.VirtualButton{
-			constants.VirtualButtonL1, constants.VirtualButtonR1,
-			constants.VirtualButtonStart, constants.VirtualButtonSelect,
+			constants.VirtualButtonL1, constants.VirtualButtonR1, constants.VirtualButtonSelect,
 		}
 		if err := gaba.RegisterChord("testapp-chord", buttons, gaba.ChordOptions{
 			Window: 1500 * time.Millisecond,
@@ -30,7 +29,7 @@ func chordScenario(name string, hold time.Duration, strict bool) scenario {
 			return "", err
 		}
 		defer gaba.UnregisterCombo("testapp-chord")
-		msg := "Press L1, R1, Start and Select together and hold them for " + hold.String() + "."
+		msg := "Press L1, R1 and Select together and hold them for " + hold.String() + "."
 		if strict {
 			msg += "\nAny other button cancels the hold."
 		}
