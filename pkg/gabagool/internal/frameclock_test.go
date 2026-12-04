@@ -7,13 +7,13 @@ import (
 
 func TestFrameIntervalDefaultsTo60(t *testing.T) {
 	if FrameInterval(0) != time.Second/60 {
-		t.Fatal()
+		t.Fatalf("FrameInterval(0) = %v, want %v", FrameInterval(0), time.Second/60)
 	}
 	if FrameInterval(-5) != time.Second/60 {
-		t.Fatal()
+		t.Fatalf("FrameInterval(-5) = %v, want %v", FrameInterval(-5), time.Second/60)
 	}
 	if FrameInterval(120) != time.Second/120 {
-		t.Fatal()
+		t.Fatalf("FrameInterval(120) = %v, want %v", FrameInterval(120), time.Second/120)
 	}
 }
 

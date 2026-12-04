@@ -361,7 +361,7 @@ func readPixel(t *testing.T, r *sdl.Renderer, x, y int32) sdl.Color {
 	t.Helper()
 	px := make([]byte, 4)
 	if err := r.ReadPixels(&sdl.Rect{X: x, Y: y, W: 1, H: 1}, uint32(sdl.PIXELFORMAT_ABGR8888), unsafe.Pointer(&px[0]), 4); err != nil {
-		t.Skipf("no pixel read: %v", err)
+		t.Fatalf("no pixel read: %v", err)
 	}
 	return sdl.Color{R: px[0], G: px[1], B: px[2], A: px[3]}
 }

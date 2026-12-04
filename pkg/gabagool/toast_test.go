@@ -96,8 +96,7 @@ func TestToastSurvivesNestedRun(t *testing.T) {
 	if !outerAfter {
 		t.Error("toast was not active in the outer screen")
 	}
-	time.Sleep(700 * time.Millisecond)
-	if _, _, ok := internal.ActiveToast(time.Now()); ok {
+	if _, _, ok := internal.ActiveToast(time.Now().Add(700 * time.Millisecond)); ok {
 		t.Error("toast outlived its duration")
 	}
 }

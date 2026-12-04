@@ -237,10 +237,8 @@ func TestKeyboardRowsAreSymmetric(t *testing.T) {
 					}
 				}
 				ax, aw := int32(area.X), int32(area.W)
-				if c.layout != KeyboardLayoutNumeric {
-					if d := (gridL - ax) - (ax + aw - gridR); d < -1 || d > 1 {
-						t.Errorf("grid %d..%d not centered in %d..%d", gridL, gridR, ax, ax+aw)
-					}
+				if d := (gridL - ax) - (ax + aw - gridR); d < -1 || d > 1 {
+					t.Errorf("grid %d..%d not centered in %d..%d", gridL, gridR, ax, ax+aw)
 				}
 				for r, row := range k.rows {
 					first, last := row[0].rect, row[len(row)-1].rect

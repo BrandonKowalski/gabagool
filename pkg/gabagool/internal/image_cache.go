@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -61,6 +62,7 @@ func LoadImageCached(renderer *sdl.Renderer, path string) *sdl.Texture {
 		return nil
 	}
 	delete(imageFailed, path)
+	imageFailedOrder = slices.DeleteFunc(imageFailedOrder, func(p string) bool { return p == path })
 	imageCache.Set(path, tex)
 	return tex
 }

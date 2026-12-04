@@ -21,7 +21,6 @@ type ShapeAtlas struct {
 	renderer *sdl.Renderer
 	tiles    map[int32]*cornerTile
 	order    []int32
-	drawer   *Drawer
 }
 
 var shapes *ShapeAtlas
@@ -53,7 +52,7 @@ func RasterizeRoundedRect(w, h int, radius float64) *image.Alpha {
 }
 
 func NewShapeAtlas(r *sdl.Renderer) (*ShapeAtlas, error) {
-	a := &ShapeAtlas{renderer: r, tiles: map[int32]*cornerTile{}, drawer: NewDrawer(r)}
+	a := &ShapeAtlas{renderer: r, tiles: map[int32]*cornerTile{}}
 	if _, err := a.tile(0); err != nil {
 		return nil, err
 	}

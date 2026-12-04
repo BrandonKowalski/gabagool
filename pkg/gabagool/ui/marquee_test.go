@@ -69,7 +69,7 @@ func TestMarqueeInactiveStaysAtZero(t *testing.T) {
 	m.Reset(100, 200)
 	m.Update(5*time.Second, 100, time.Second)
 	if m.Offset() != 0 {
-		t.Fatal()
+		t.Fatalf("offset %v, want 0", m.Offset())
 	}
 }
 

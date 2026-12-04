@@ -189,8 +189,8 @@ func TestPillSlidesOnSingleStep(t *testing.T) {
 		t.Fatalf("pill %v not between rows", y)
 	}
 	settle(l)
-	if l.pillRect().Y != rowY(l, 1) {
-		t.Fatal()
+	if got := l.pillRect().Y; got != rowY(l, 1) {
+		t.Fatalf("settled pill y %v, want %v", got, rowY(l, 1))
 	}
 }
 

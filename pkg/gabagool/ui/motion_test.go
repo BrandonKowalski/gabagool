@@ -27,13 +27,13 @@ func TestFollowHalvesDistancePerHalfLife(t *testing.T) {
 }
 
 func TestFollowSnapsWhenClose(t *testing.T) {
-	if Follow(99.7, 100, 45*time.Millisecond, time.Millisecond) != 100 {
-		t.Fatal()
+	if v := Follow(99.7, 100, 45*time.Millisecond, time.Millisecond); v != 100 {
+		t.Fatalf("got %v, want 100", v)
 	}
 }
 
 func TestFollowZeroHalfLifeReturnsTarget(t *testing.T) {
-	if Follow(0, 100, 0, time.Millisecond) != 100 {
-		t.Fatal()
+	if v := Follow(0, 100, 0, time.Millisecond); v != 100 {
+		t.Fatalf("got %v, want 100", v)
 	}
 }

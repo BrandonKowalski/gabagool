@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/veandco/go-sdl2/sdl"
 )
 
 func TestCaptureConfigRequiresDevAndPath(t *testing.T) {
@@ -49,5 +50,32 @@ func TestWritePNGMatchesRenderer(t *testing.T) {
 	r32, g, b, a := img.At(3, 2).RGBA()
 	if r32>>8 != 255 || g != 0 || b != 0 || a>>8 != 255 {
 		t.Fatalf("pixel %d %d %d %d", r32, g, b, a)
+	}
+}
+
+func TestFrameCaptureFiresOnceAtFrame(t *testing.T) {
+	t.Cleanup(func() { sdl.FlushEvent(sdl.QUIT) })
+	r := newTestRenderer(t, 8, 6)
+	path := filepath.Join(t.TempDir(), "frame.png")
+	c := &frameCapture{loaded: true, config: CaptureConfig{Path: path, Frame: 3}}
+	exists := func() bool {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	c.afterFrame(r)
+	c.afterFrame(r)
+	if exists() {
+		t.Fatal("captured before the target frame")
+	}
+	c.afterFrame(r)
+	if !exists() {
+		t.Fatal("no capture at the target frame")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	c.afterFrame(r)
+	if exists() {
+		t.Fatal("captured again after the target frame")
 	}
 }
