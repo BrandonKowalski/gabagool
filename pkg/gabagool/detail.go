@@ -1,6 +1,7 @@
 package gabagool
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -65,6 +66,8 @@ type Section struct {
 	TableHeaders    []string                    // Optional column headers for table sections
 	TableRows       []TableRow                  // Row data for table sections
 	TableGrid       int                         // Grid style constant (default: TableGridNone)
+	ImageLoad       *ImageLoad
+	LoadingText     string
 }
 
 // DetailScreenOptions configures the appearance and behavior of a DetailScreen.
@@ -120,6 +123,7 @@ type detailScreenState struct {
 	result                DetailScreenResult
 	activeSlideshow       int
 	sectionOffsets        []int32 // absolute Y offset of each section (scroll-independent)
+	loadedImages          map[int]bool
 }
 
 type slideshowState struct {
@@ -257,6 +261,7 @@ func initializeDetailScreenState(title string, options DetailScreenOptions, foot
 		scrollAnimationSpeed:  0.15,
 		inputDelay:            constants.DefaultInputDelay,
 		slideshowStates:       make(map[int]slideshowState),
+		loadedImages:          make(map[int]bool),
 		dropdownStates:        make(map[string]*dropdownState),
 		textureCache:          internal.NewTextureCache(),
 		metadataLabelTextures: make(map[int][]*sdl.Texture),
@@ -337,6 +342,9 @@ func (s *detailScreenState) loadTextures(title string) {
 
 func (s *detailScreenState) initializeSlideshows() {
 	for i, section := range s.options.Sections {
+		if section.ImageLoad != nil {
+			continue
+		}
 		if section.Type == SectionTypeSlideshow || section.Type == SectionTypeImage {
 			state := s.createSlideshowState(section)
 			if len(state.textures) > 0 {
@@ -789,6 +797,10 @@ func (s *detailScreenState) renderSections(margins internal.Padding, startY int3
 	s.sectionOffsets = make([]int32, len(s.options.Sections))
 
 	for sectionIndex, section := range s.options.Sections {
+		if s.imageHidden(sectionIndex, section) {
+			s.sectionOffsets[sectionIndex] = currentY + s.scrollY
+			continue
+		}
 		if sectionIndex > 0 {
 			currentY += 30
 		}
@@ -842,6 +854,9 @@ func (s *detailScreenState) renderSectionContent(sectionIndex int, section Secti
 	case SectionTypeSlideshow:
 		return s.renderSlideshow(sectionIndex, currentY, safeAreaHeight)
 	case SectionTypeImage:
+		if section.ImageLoad != nil {
+			return s.renderLoadingImage(sectionIndex, section, currentY, safeAreaHeight)
+		}
 		return s.renderImage(sectionIndex, currentY, safeAreaHeight)
 	case SectionTypeInfo:
 		return s.renderInfo(sectionIndex, section, margins, contentWidth, currentY, safeAreaHeight)
@@ -1506,4 +1521,93 @@ func calculateMultilineTextHeight(text string, font *ttf.Font, maxWidth int32) i
 	totalHeight += 20
 
 	return totalHeight
+}
+
+func (s *detailScreenState) imageHidden(sectionIndex int, section Section) bool {
+	if section.ImageLoad == nil {
+		return false
+	}
+	state, _, path := section.ImageLoad.Snapshot()
+	switch state {
+	case ImageLoading:
+		return !section.ImageLoad.indicatorShown(time.Now())
+	case ImageFailed:
+		return true
+	case ImageReady:
+		s.loadReadyImage(sectionIndex, section, path)
+		images, ok := s.slideshowStates[sectionIndex]
+		return !ok || len(images.textures) == 0
+	}
+	return false
+}
+
+func (s *detailScreenState) loadReadyImage(sectionIndex int, section Section, path string) {
+	if s.loadedImages[sectionIndex] {
+		return
+	}
+	s.loadedImages[sectionIndex] = true
+	section.ImagePaths = []string{path}
+	state := s.createSlideshowState(section)
+	if len(state.textures) > 0 {
+		s.slideshowStates[sectionIndex] = state
+	}
+}
+
+func (s *detailScreenState) renderLoadingImage(sectionIndex int, section Section, currentY int32, safeAreaHeight int32) int32 {
+	state, progress, _ := section.ImageLoad.Snapshot()
+	if state == ImageReady {
+		return s.renderImage(sectionIndex, currentY, safeAreaHeight)
+	}
+
+	text := fmt.Sprintf("%.0f%%", progress*100)
+	if section.LoadingText != "" {
+		text = section.LoadingText + " " + text
+	}
+	label := s.textureCache.Get("loading:" + text)
+	if label == nil {
+		label = renderText(s.renderer, text, internal.Fonts.SmallFont, s.options.MetadataColor)
+		if label != nil {
+			s.textureCache.Set("loading:"+text, label)
+		}
+	}
+	var labelW, labelH int32
+	if label != nil {
+		_, _, labelW, labelH, _ = label.Query()
+	}
+
+	barHeight := int32(16 * internal.GetScaleFactor())
+	gap := int32(10 * internal.GetScaleFactor())
+	box := s.placeholderRect(section, labelH+gap+barHeight)
+	box.Y = currentY
+	if isRectVisible(box, safeAreaHeight) {
+		if label != nil {
+			labelRect := sdl.Rect{X: box.X + (box.W-labelW)/2, Y: box.Y, W: labelW, H: labelH}
+			s.renderer.Copy(label, nil, &labelRect)
+		}
+		barWidth := box.W * 3 / 4
+		bar := sdl.Rect{
+			X: box.X + (box.W-barWidth)/2,
+			Y: box.Y + labelH + gap,
+			W: barWidth,
+			H: barHeight,
+		}
+		internal.DrawSmoothProgressBar(
+			s.renderer,
+			&bar,
+			int32(float64(barWidth)*progress),
+			sdl.Color{R: 50, G: 50, B: 50, A: 255},
+			sdl.Color{R: 100, G: 150, B: 255, A: 255},
+		)
+	}
+
+	return currentY + box.H + 15
+}
+
+func (s *detailScreenState) placeholderRect(section Section, height int32) sdl.Rect {
+	maxWidth := section.MaxWidth
+	if maxWidth == 0 {
+		maxWidth = s.options.MaxImageWidth
+	}
+	maxWidth = internal.Min32(maxWidth, s.window.GetWidth()-40)
+	return sdl.Rect{X: s.calculateImageX(maxWidth, section), W: maxWidth, H: height}
 }
