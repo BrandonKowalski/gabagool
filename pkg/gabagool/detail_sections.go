@@ -80,6 +80,9 @@ func buildSection(sec Section, opts DetailScreenOptions, maxImgW, maxImgH float3
 		return newDescriptionSection(sec, opts)
 	case SectionTypeImage:
 		maxW, maxH := imageLimits(sec, maxImgW, maxImgH)
+		if sec.ImageLoad != nil {
+			return newLoadingImageSection(sec, opts, maxW, maxH)
+		}
 		if len(sec.ImagePaths) > 0 {
 			if v := loadDetailImage(sec.ImagePaths[0], maxW, maxH); v != nil {
 				return newImageSection(sec, opts, v)

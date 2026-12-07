@@ -57,6 +57,8 @@ type Section struct {
 	TableHeaders    []string                    // Optional column headers for table sections
 	TableRows       []TableRow                  // Row data for table sections
 	TableGrid       int                         // Grid style constant (default: TableGridNone)
+	ImageLoad       *ImageLoad
+	LoadingText     string
 }
 
 // DetailScreenOptions configures the appearance and behavior of a DetailScreen.

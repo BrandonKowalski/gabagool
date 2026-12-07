@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -89,6 +90,34 @@ func allSections() []gaba.Section {
 	}
 }
 
+func loadingSections() []gaba.Section {
+	cover := gaba.NewImageLoad()
+	go func() {
+		for i := 1; i <= 30; i++ {
+			time.Sleep(100 * time.Millisecond)
+			cover.SetProgress(float64(i) / 30)
+		}
+		cover.Ready(variantImage(3))
+	}()
+	broken := gaba.NewImageLoad()
+	go func() {
+		for i := 1; i <= 15; i++ {
+			time.Sleep(100 * time.Millisecond)
+			broken.SetProgress(float64(i) / 30)
+		}
+		broken.Fail()
+	}()
+	return []gaba.Section{
+		gaba.NewInfoSection("Info", []gaba.MetadataItem{
+			{Label: "Platform", Value: "Super Nintendo"},
+			{Label: "Players", Value: "1 to 2"},
+		}),
+		gaba.NewLoadingImageSection("Cover", "Downloading", cover, 200, 120, constants.TextAlignCenter),
+		gaba.NewLoadingImageSection("Fails halfway", "Downloading", broken, 200, 120, constants.TextAlignCenter),
+		gaba.NewDescriptionSection("Description", "The cover shows a progress bar after half a second, then the image once it is ready. The second image fails halfway and its section disappears."),
+	}
+}
+
 func detailScenarios() []scenario {
 	return []scenario{
 		{"Every section type", func() (string, error) {
@@ -96,6 +125,11 @@ func detailScenarios() []scenario {
 			opts.Sections = allSections()
 			opts.StatusBar = gaba.StatusBarOptions{Enabled: true, ShowTime: true}
 			return detailSummary(gaba.DetailScreen("A detail screen title that is too long to fit", opts, detailFooter()))
+		}},
+		{"Images loading in the background", func() (string, error) {
+			opts := gaba.DefaultInfoScreenOptions()
+			opts.Sections = loadingSections()
+			return detailSummary(gaba.DetailScreen("Loading images", opts, detailFooter()))
 		}},
 		{"No sections", func() (string, error) {
 			opts := gaba.DefaultInfoScreenOptions()

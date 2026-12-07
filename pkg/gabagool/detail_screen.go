@@ -42,15 +42,18 @@ func NewDetailScreen(title string, options DetailScreenOptions, footerHelpItems 
 	}
 	s.Title.Align = constants.TextAlignCenter
 	children := make([]ui.Component, 0, len(options.Sections))
-	for _, sec := range options.Sections {
+	for i, sec := range options.Sections {
 		slot := &detailSlot{section: sec}
+		if i > 0 {
+			slot.gap = t.SpaceL
+		}
 		if !detailHasImages(sec) {
 			slot.c = buildSection(sec, options, 0, 0)
 		}
 		s.slots = append(s.slots, slot)
 		children = append(children, slot)
 	}
-	s.content = &detailSlot{c: ui.Column(t.SpaceL, children...)}
+	s.content = &detailSlot{c: ui.Column(0, children...)}
 	s.scroll = &ui.Scroll{Content: s.content, ShowScrollbar: options.ShowScrollbar, Step: t.RowHeight + t.SpaceL}
 	s.body = &detailBody{screen: s}
 	s.footer = &detailSlot{c: s.Footer}
@@ -290,12 +293,15 @@ func (s *DetailScreenModel) Close() {
 			v.Close()
 		case *slideshowSection:
 			v.Close()
+		case *loadingImageSection:
+			v.Close()
 		}
 	}
 }
 
 type detailSlot struct {
 	section Section
+	gap     float32
 	c       ui.Component
 	rect    sdl.FRect
 }
@@ -304,11 +310,19 @@ func (d *detailSlot) Measure(c ui.Constraints) ui.Size {
 	if d.c == nil {
 		return ui.Size{}
 	}
-	return d.c.Measure(c)
+	size := d.c.Measure(c)
+	if size.H > 0 {
+		size.H += d.gap
+	}
+	return size
 }
 
 func (d *detailSlot) Layout(r sdl.FRect) {
 	d.rect = roundRect(r)
+	if d.rect.H > 0 {
+		d.rect.Y += d.gap
+		d.rect.H = max(d.rect.H-d.gap, 0)
+	}
 	if d.c != nil {
 		d.c.Layout(d.rect)
 	}
