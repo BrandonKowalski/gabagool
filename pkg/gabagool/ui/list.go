@@ -82,6 +82,10 @@ func (l *List) drawOffset() float32 {
 	return px(l.offset)
 }
 
+func (l *List) RowTop(i int) float32 {
+	return l.rowTop(i)
+}
+
 func (l *List) rowTop(i int) float32 {
 	return l.rect.Y + float32(i)*l.RowPitch() - l.drawOffset()
 }
