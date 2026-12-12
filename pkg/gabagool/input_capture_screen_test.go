@@ -303,3 +303,42 @@ func TestCaptureWindowCloseReturnsMapping(t *testing.T) {
 		t.Fatalf("mapping %v", m)
 	}
 }
+
+func TestCaptureShowsReleaseConfirmationWhenFilled(t *testing.T) {
+	s, clock := newCaptureTestScreen(t)
+	frame := sdl.FRect{W: 640, H: 480}
+	s.HandleRawInput(keyEvent(sdl.K_a, true))
+	s.Root().Layout(frame)
+	nameY := s.name.Bounds().Y
+	if s.confirmLine.shown() {
+		t.Fatal("confirmation shown while holding")
+	}
+	clock.advance(s.holdDuration + time.Millisecond)
+	s.Tick(0)
+	s.Root().Layout(frame)
+	if !s.confirmLine.shown() {
+		t.Fatal("confirmation not shown after the bar filled")
+	}
+	if s.confirm.Text != "Got it! You can let go" {
+		t.Fatalf("confirmation text %q", s.confirm.Text)
+	}
+	if got := s.name.Bounds().Y; got != nameY {
+		t.Fatalf("name moved from %v to %v when the confirmation appeared", nameY, got)
+	}
+	if b := s.confirm.Bounds(); b.H <= 0 || !isWhole(b) {
+		t.Fatalf("confirmation rect %v", b)
+	}
+	s.HandleRawInput(keyEvent(sdl.K_a, false))
+	s.Root().Layout(frame)
+	if s.confirmLine.shown() {
+		t.Fatal("confirmation still shown for the next button")
+	}
+}
+
+func TestCaptureRegisteredTextOption(t *testing.T) {
+	useTestUI(t)
+	s := newInputCaptureScreen(InputCaptureOptions{InstructionText: " ", RegisteredText: "Release"})
+	if s.confirm.Text != "Release" {
+		t.Fatalf("confirmation text %q", s.confirm.Text)
+	}
+}

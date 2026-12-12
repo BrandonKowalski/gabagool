@@ -88,16 +88,18 @@ type inputCaptureScreen struct {
 	completedAt       time.Time
 	now               func() time.Time
 
-	title     *ui.Text
-	step      *ui.Text
-	name      *ui.Text
-	message   *ui.Text
-	intro     *ui.Text
-	introHint *ui.Text
-	complete  *ui.Text
-	count     *ui.Text
-	bar       *ui.ProgressBar
-	barBox    *centeredBox
+	title       *ui.Text
+	step        *ui.Text
+	name        *ui.Text
+	message     *ui.Text
+	intro       *ui.Text
+	introHint   *ui.Text
+	complete    *ui.Text
+	count       *ui.Text
+	confirm     *ui.Text
+	confirmLine *reservedLine
+	bar         *ui.ProgressBar
+	barBox      *centeredBox
 }
 
 func newInputCaptureScreen(options InputCaptureOptions) *inputCaptureScreen {
@@ -120,6 +122,10 @@ func newInputCaptureScreen(options InputCaptureOptions) *inputCaptureScreen {
 	releasedEarly := options.ReleasedEarlyText
 	if releasedEarly == "" {
 		releasedEarly = "Released too early"
+	}
+	registered := options.RegisteredText
+	if registered == "" {
+		registered = "Got it! You can let go"
 	}
 	complete := options.CompleteText
 	if complete == "" {
@@ -148,14 +154,16 @@ func newInputCaptureScreen(options InputCaptureOptions) *inputCaptureScreen {
 		introHint:         ui.NewText("Press any button to continue", internal.Fonts.SmallFont, hint),
 		complete:          ui.NewText(complete, internal.Fonts.SmallFont, theme.TextColor),
 		count:             ui.NewText("", internal.Fonts.SmallFont, hint),
+		confirm:           ui.NewText(registered, internal.Fonts.SmallFont, theme.AccentColor),
 	}
+	s.confirmLine = &reservedLine{child: s.confirm, shown: func() bool { return s.state == captureRegistered }}
 	s.bar = &ui.ProgressBar{Value: s.holdFraction}
 	s.barBox = &centeredBox{maxW: ui.T().BarMaxWidth, child: s.bar}
 	textW := ui.T().TextMaxWidth
 	if window := internal.GetWindow(); window != nil {
 		textW = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), textW)
 	}
-	for _, t := range []*ui.Text{s.title, s.step, s.name, s.message, s.intro, s.introHint, s.complete, s.count} {
+	for _, t := range []*ui.Text{s.title, s.step, s.name, s.message, s.intro, s.introHint, s.complete, s.count, s.confirm} {
 		t.MaxWidth = textW
 	}
 	internal.GetInternalLogger().Info("Input logger started", "totalButtons", len(buttons))
@@ -184,7 +192,7 @@ func (s *inputCaptureScreen) Root() ui.Component {
 	default:
 		s.step.Text = fmt.Sprintf("Button %d of %d", s.index+1, len(s.buttons))
 		s.name.Text = s.buttons[s.index].DisplayName
-		var below ui.Component = s.barBox
+		var below ui.Component = ui.Column(t.SpaceM, s.barBox, s.confirmLine)
 		if s.state == captureReleasedEarly || s.state == captureDuplicate {
 			below = s.message
 		}
@@ -305,4 +313,21 @@ func (s *inputCaptureScreen) mapping() *InputMapping {
 
 func (s *inputCaptureScreen) finish(err error) *InputMapping {
 	return s.mapping()
+}
+
+type reservedLine struct {
+	child ui.Component
+	shown func() bool
+}
+
+func (l *reservedLine) Measure(c ui.Constraints) ui.Size { return l.child.Measure(c) }
+
+func (l *reservedLine) Layout(r sdl.FRect) { l.child.Layout(r) }
+
+func (l *reservedLine) Update(dt time.Duration) { l.child.Update(dt) }
+
+func (l *reservedLine) Draw(d *ui.Drawer) {
+	if l.shown() {
+		l.child.Draw(d)
+	}
 }

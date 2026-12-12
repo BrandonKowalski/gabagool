@@ -28,6 +28,7 @@ type InputCaptureOptions struct {
 	// ReleasedEarlyText is shown when the user releases a button before the hold completes.
 	// Defaults to "Released too early".
 	ReleasedEarlyText string
+	RegisteredText    string
 	// CompleteText is shown when all buttons have been mapped.
 	// Defaults to "Configuration Complete!".
 	CompleteText string
