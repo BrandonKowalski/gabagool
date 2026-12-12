@@ -10,9 +10,9 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 	"go.uber.org/atomic"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 )
 
 const imagePath = ".github/resources/gabagool.gif"

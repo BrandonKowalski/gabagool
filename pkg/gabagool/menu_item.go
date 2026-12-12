@@ -1,6 +1,6 @@
 package gabagool
 
-import "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+import "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 
 type MenuItem = ui.MenuItem
 

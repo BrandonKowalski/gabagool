@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
 )
 

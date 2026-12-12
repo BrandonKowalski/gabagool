@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 const testHold = 60 * time.Millisecond

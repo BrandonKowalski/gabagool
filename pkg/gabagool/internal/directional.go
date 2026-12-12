@@ -3,7 +3,7 @@ package internal
 import (
 	"time"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 // Direction represents a cardinal direction for navigation.

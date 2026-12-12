@@ -3,7 +3,7 @@ package gabagool
 import (
 	"errors"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/ui"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 )
 
 type KeyboardLayout = ui.KeyboardLayout

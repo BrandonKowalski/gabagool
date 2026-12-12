@@ -49,7 +49,7 @@ sudo apt-get install libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-d
 ### Install the package
 
 ```bash
-go get github.com/BrandonKowalski/gabagool/v2
+go get github.com/BrandonKowalski/gabagool/v3
 ```
 
 ---
@@ -60,7 +60,7 @@ go get github.com/BrandonKowalski/gabagool/v2
 package main
 
 import (
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 func main() {
@@ -156,8 +156,8 @@ Register chord (simultaneous) or sequence (ordered) button combinations:
 
 ```go
 import (
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 // Chord: buttons pressed simultaneously
@@ -191,8 +191,8 @@ For apps with multiple screens, use the `router` package for type-safe navigatio
 
 ```go
 import (
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 )
 
 // Define screen identifiers
@@ -247,7 +247,7 @@ See the `router` package documentation for complete examples.
 
 [godoc-badge-img]: https://img.shields.io/badge/godoc-reference-F4F5F0?style=for-the-badge
 
-[godoc-badge]: https://pkg.go.dev/github.com/BrandonKowalski/gabagool/v2
+[godoc-badge]: https://pkg.go.dev/github.com/BrandonKowalski/gabagool/v3
 
 [stars-badge-img]: https://img.shields.io/github/stars/BrandonKowalski/gabagool?style=for-the-badge&color=CE2B37
 

@@ -3,8 +3,8 @@ package gabagool
 import (
 	"time"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/internal"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/internal"
 )
 
 // ComboType distinguishes between chord and sequence combinations

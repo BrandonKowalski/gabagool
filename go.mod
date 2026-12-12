@@ -1,4 +1,4 @@
-module github.com/BrandonKowalski/gabagool/v2
+module github.com/BrandonKowalski/gabagool/v3
 
 go 1.24.0
 

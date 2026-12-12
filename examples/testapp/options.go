@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/veandco/go-sdl2/sdl"
 )
 
