@@ -45,7 +45,7 @@ func DefaultTokens() Tokens {
 		BarMaxWidth:    900,
 		MarqueeSpeed:   240,
 		MarqueePause:   1250 * time.Millisecond,
-		FollowHalfLife: 45 * time.Millisecond,
+		FollowHalfLife: 20 * time.Millisecond,
 	}
 }
 

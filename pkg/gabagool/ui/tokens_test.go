@@ -11,7 +11,7 @@ func TestScaledTokensScaleLengthsNotDurations(t *testing.T) {
 	if s.RowHeight != 38 || s.MarqueeSpeed != 150 {
 		t.Fatalf("%+v", s)
 	}
-	if s.MarqueePause != 1250*time.Millisecond || s.FollowHalfLife != 45*time.Millisecond {
+	if s.MarqueePause != 1250*time.Millisecond || s.FollowHalfLife != 20*time.Millisecond {
 		t.Fatalf("%+v", s)
 	}
 }
