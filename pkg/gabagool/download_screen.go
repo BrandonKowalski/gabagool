@@ -92,7 +92,7 @@ func (s *DownloadScreen) Root() ui.Component {
 	s.Footer.Items = s.footerItems()
 	var body ui.Component
 	if len(s.dm.activeJobs) == 0 && s.dm.isAllComplete {
-		text, color := downloadHeading(s.dm.labels, len(s.dm.downloads) > 1, s.dm.errors)
+		text, color := downloadHeading(s.dm.labels, len(s.dm.downloads), s.dm.errors)
 		s.heading.Text, s.heading.Color = text, color
 		body = centered(ui.Unbounded, s.heading)
 	} else {
@@ -195,28 +195,28 @@ func (s *DownloadScreen) Close() {
 	s.dm.wait()
 }
 
-func downloadHeading(labels downloadLabels, multiple bool, errs []error) (string, sdl.Color) {
-	failed, cancelled := false, false
+func downloadHeading(labels downloadLabels, total int, errs []error) (string, sdl.Color) {
+	failed, cancelled := 0, 0
 	for _, err := range errs {
 		if errors.Is(err, ErrDownloadCancelled) {
-			cancelled = true
+			cancelled++
 		} else {
-			failed = true
+			failed++
 		}
 	}
-	pick := func(single, all string) string {
-		if multiple {
+	pick := func(single, all string, n int) string {
+		if total > 1 && n == total {
 			return all
 		}
 		return single
 	}
 	switch {
-	case failed:
-		return pick(labels.downloadFailed, labels.allDownloadsFailed), errorColor
-	case cancelled:
-		return pick(labels.downloadCanceled, labels.allDownloadsCanceled), errorColor
+	case failed > 0:
+		return pick(labels.downloadFailed, labels.allDownloadsFailed, failed), errorColor
+	case cancelled > 0:
+		return pick(labels.downloadCanceled, labels.allDownloadsCanceled, cancelled), errorColor
 	}
-	return pick(labels.downloadCompleted, labels.allDownloadsCompleted), internal.GetTheme().AccentColor
+	return pick(labels.downloadCompleted, labels.allDownloadsCompleted, total), internal.GetTheme().AccentColor
 }
 
 func downloadPercentText(v jobView) string {

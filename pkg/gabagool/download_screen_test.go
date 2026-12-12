@@ -368,21 +368,24 @@ func TestDownloadHeading(t *testing.T) {
 	accent := internal.GetTheme().AccentColor
 	tests := []struct {
 		name      string
-		multiple  bool
+		total     int
 		errs      []error
 		wantText  string
 		wantColor sdl.Color
 	}{
-		{"completed single", false, nil, "Download Completed!", accent},
-		{"completed all", true, nil, "All Downloads Completed!", accent},
-		{"cancelled single", false, []error{ErrDownloadCancelled}, "Download Canceled!", errorColor},
-		{"cancelled all", true, []error{ErrDownloadCancelled, ErrDownloadCancelled}, "All Downloads Canceled!", errorColor},
-		{"failed and cancelled", true, []error{ErrDownloadCancelled, other}, "All Downloads Failed!", errorColor},
-		{"failed single", false, []error{other}, "Download Failed!", errorColor},
+		{"completed single", 1, nil, "Download Completed!", accent},
+		{"completed all", 2, nil, "All Downloads Completed!", accent},
+		{"cancelled single", 1, []error{ErrDownloadCancelled}, "Download Canceled!", errorColor},
+		{"cancelled all", 2, []error{ErrDownloadCancelled, ErrDownloadCancelled}, "All Downloads Canceled!", errorColor},
+		{"cancelled one of two", 2, []error{ErrDownloadCancelled}, "Download Canceled!", errorColor},
+		{"failed and cancelled", 2, []error{ErrDownloadCancelled, other}, "Download Failed!", errorColor},
+		{"failed single", 1, []error{other}, "Download Failed!", errorColor},
+		{"failed one of two", 2, []error{other}, "Download Failed!", errorColor},
+		{"failed all", 3, []error{other, other, other}, "All Downloads Failed!", errorColor},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			text, color := downloadHeading(labels, tc.multiple, tc.errs)
+			text, color := downloadHeading(labels, tc.total, tc.errs)
 			if text != tc.wantText || color != tc.wantColor {
 				t.Fatalf("got %q %+v", text, color)
 			}
