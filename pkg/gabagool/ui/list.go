@@ -11,7 +11,16 @@ import (
 	"github.com/veandco/go-sdl2/ttf"
 )
 
-const listFitCacheLimit = 256
+const (
+	listFitCacheLimit = 256
+	listValueShare    = 0.4
+	listDimAlpha      = 140
+)
+
+type listFitKey struct {
+	text string
+	w    float32
+}
 
 type List struct {
 	State           *ListState
@@ -42,8 +51,8 @@ type List struct {
 	marqueeT  string
 	marqueeW  float32
 
-	fit     map[string]string
-	fitW    float32
+	fit     map[listFitKey]string
+	widths  map[string]float32
 	fitFont *ttf.Font
 }
 
@@ -101,6 +110,24 @@ func (l *List) maxPillW() float32 {
 func (l *List) maxTextW() float32 {
 	t := T()
 	return max(0, l.maxPillW()-t.TextPaddingX-t.PillPaddingX)
+}
+
+func (l *List) valueW(item MenuItem) float32 {
+	if item.Header || item.Value == "" {
+		return 0
+	}
+	w := min(l.textWidth(item.Value)+T().SpaceXL, listValueShare*l.maxTextW())
+	return float32(math.Floor(float64(w)))
+}
+
+func (l *List) textW(item MenuItem) float32 {
+	return l.maxTextW() - l.valueW(item)
+}
+
+func listDimColor(theme internal.Theme) sdl.Color {
+	c := theme.TextColor
+	c.A = listDimAlpha
+	return c
 }
 
 func (l *List) Measure(c Constraints) Size {
@@ -191,9 +218,16 @@ func (l *List) Update(dt time.Duration) {
 	row := s.Selected - s.VisibleStart
 	targetOffset := float32(s.VisibleStart) * pitch
 	targetY := float32(s.Selected) * pitch
+	item := s.Items[s.Selected]
 	text := s.RowText(s.Selected)
 	textW, _ := sizeText(l.Font, text)
 	targetW := min(l.maxPillW(), textW+2*t.PillPaddingX)
+	if l.valueW(item) > 0 {
+		targetW = l.maxPillW()
+	}
+	if !s.Selectable(s.Selected) {
+		targetW = 0
+	}
 
 	snap := l.snapNext || row < 0 || row >= s.PageSize
 	if s.jumpSeq != l.seenJump {
@@ -220,7 +254,7 @@ func (l *List) Update(dt time.Duration) {
 		}
 	}
 
-	boxW := l.maxTextW()
+	boxW := l.textW(item)
 	if s.Selected != l.marqueeOn || text != l.marqueeT || boxW != l.marqueeW {
 		l.marqueeOn = s.Selected
 		l.marqueeT = text
@@ -242,20 +276,38 @@ func (l *List) focusedText(text string, boxW float32) (string, bool) {
 	return text, true
 }
 
-func (l *List) fitText(text string, w float32) string {
-	if l.fit == nil || l.fitW != w || l.fitFont != l.Font || len(l.fit) > listFitCacheLimit {
-		l.fit = make(map[string]string)
-		l.fitW = w
+func (l *List) resetCaches() {
+	if l.fit == nil || l.fitFont != l.Font || len(l.fit) > listFitCacheLimit || len(l.widths) > listFitCacheLimit {
+		l.fit = make(map[listFitKey]string)
+		l.widths = make(map[string]float32)
 		l.fitFont = l.Font
 	}
-	if s, ok := l.fit[text]; ok {
+}
+
+func (l *List) textWidth(text string) float32 {
+	if text == "" {
+		return 0
+	}
+	l.resetCaches()
+	if w, ok := l.widths[text]; ok {
+		return w
+	}
+	w, _ := sizeText(l.Font, text)
+	l.widths[text] = w
+	return w
+}
+
+func (l *List) fitText(text string, w float32) string {
+	l.resetCaches()
+	key := listFitKey{text, w}
+	if s, ok := l.fit[key]; ok {
 		return s
 	}
 	s := internal.Ellipsize(text, int32(w), func(s string) int32 {
 		tw, _ := sizeText(l.Font, s)
 		return int32(tw)
 	})
-	l.fit[text] = s
+	l.fit[key] = s
 	return s
 }
 
@@ -288,24 +340,59 @@ func (l *List) drawRows(d *Drawer) {
 	}
 
 	textX := l.rect.X + t.TextPaddingX
-	textW := l.maxTextW()
+	textRight := textX + l.maxTextW()
+	dim := listDimColor(theme)
 	bottom := l.rect.Y + l.rect.H
 	for i := max(0, int(math.Floor(float64(l.drawOffset()/pitch)))); i < len(s.Items); i++ {
 		y := l.rowTop(i)
 		if y >= bottom {
 			break
 		}
+		item := s.Items[i]
 		text := s.RowText(i)
-		if i == s.Selected {
-			l.drawFocused(d, renderer, text, theme.HighlightedTextColor, textX, y, textW)
+		if item.Header {
+			l.drawHeader(d, renderer, text, dim, textX, textRight, y)
 			continue
 		}
-		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, textW), theme.TextColor)
-		if tex == nil {
-			continue
+		focused := i == s.Selected
+		valueColor := dim
+		if focused {
+			valueColor = theme.HighlightedTextColor
+			l.drawFocused(d, renderer, text, theme.HighlightedTextColor, textX, y, l.textW(item))
+		} else if tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, l.textW(item)), theme.TextColor); tex != nil {
+			d.Copy(tex, nil, l.rowTextRect(textX, y, w, h))
 		}
-		d.Copy(tex, nil, l.rowTextRect(textX, y, w, h))
+		l.drawValue(d, renderer, item, valueColor, textRight, y)
 	}
+}
+
+func (l *List) drawHeader(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, right, y float32) {
+	t := T()
+	var textEnd float32
+	if tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, right-x), color); tex != nil {
+		r := l.rowTextRect(x, y, w, h)
+		d.Copy(tex, nil, r)
+		textEnd = r.X + r.W
+	} else {
+		textEnd = px(x)
+	}
+	ruleX := px(textEnd + t.TextPaddingX)
+	if ruleEnd := px(right); ruleEnd > ruleX {
+		thick := px(1)
+		d.FillRect(sdl.FRect{X: ruleX, Y: y + px((t.RowHeight-thick)/2), W: ruleEnd - ruleX, H: thick}, color)
+	}
+}
+
+func (l *List) drawValue(d *Drawer, renderer *sdl.Renderer, item MenuItem, color sdl.Color, right, y float32) {
+	box := l.valueW(item) - T().SpaceXL
+	if box <= 0 {
+		return
+	}
+	tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(item.Value, box), color)
+	if tex == nil {
+		return
+	}
+	d.Copy(tex, nil, l.rowTextRect(right-float32(w), y, w, h))
 }
 
 func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, y, boxW float32) {

@@ -628,3 +628,108 @@ func TestScrolledPillAndFocusedTextUseWholePixels(t *testing.T) {
 		t.Fatalf("text %+v pill %+v", text, pill)
 	}
 }
+
+func TestTextWidthLeavesRoomForValue(t *testing.T) {
+	l := laidOut(t, 3, 0)
+	item := MenuItem{Text: "Pokemon", Value: "First sync"}
+	valueW, _ := sizeText(l.Font, item.Value)
+	if l.textW(item) > l.maxTextW()-valueW {
+		t.Fatalf("textW %v maxTextW %v value %v", l.textW(item), l.maxTextW(), valueW)
+	}
+	if l.textW(MenuItem{Text: "Pokemon"}) != l.maxTextW() {
+		t.Fatalf("textW without value %v", l.textW(MenuItem{Text: "Pokemon"}))
+	}
+}
+
+func TestValueWidthCapped(t *testing.T) {
+	l := laidOut(t, 3, 0)
+	item := MenuItem{Text: "Pokemon", Value: strings.Repeat("v", 200)}
+	if w := l.valueW(item); w > 0.4*l.maxTextW() || w <= 0 {
+		t.Fatalf("valueW %v maxTextW %v", w, l.maxTextW())
+	}
+	if l.valueW(MenuItem{Text: "Pokemon"}) != 0 {
+		t.Fatal("valueW without value is not 0")
+	}
+}
+
+func TestPillSpansRowWhenValueSet(t *testing.T) {
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Value = "First sync"
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	if l.pillRect().W != l.maxPillW() {
+		t.Fatalf("pill %v want %v", l.pillRect().W, l.maxPillW())
+	}
+}
+
+func TestNoPillOnHeaderOnlyList(t *testing.T) {
+	headers := items(3)
+	for i := range headers {
+		headers[i].Header = true
+	}
+	l := NewList(NewListState(headers, 0, 0, false), internal.LoadTestFont(18))
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	if l.pillRect().W != 0 {
+		t.Fatalf("pill %v", l.pillRect())
+	}
+}
+
+func TestMarqueeBoxShrinksForValue(t *testing.T) {
+	l := newTestList(t, 3, 0)
+	l.State.Items[0].Text = strings.Repeat("Long text ", 20)
+	l.State.Items[0].Value = "First sync"
+	l.Layout(sdl.FRect{W: 600, H: 540})
+	l.Update(frame)
+	if want := l.textW(l.State.Items[0]); l.marqueeW != want {
+		t.Fatalf("marquee box %v want %v", l.marqueeW, want)
+	}
+}
+
+func TestFitCacheHoldsSeveralWidths(t *testing.T) {
+	l := laidOut(t, 3, 0)
+	l.fitText("Alpha", 100)
+	l.fitText("Beta", 50)
+	l.fitText("Alpha", 100)
+	if len(l.fit) != 2 {
+		t.Fatalf("cache has %d entries", len(l.fit))
+	}
+}
+
+func TestHeaderDrawsRuleWithoutPill(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 600, 300)
+	rows := []MenuItem{{Text: "Hdr", Header: true}, {Text: "Row"}}
+	l := NewList(NewListState(rows, 1, 0, false), internal.LoadTestFont(18))
+	l.Layout(sdl.FRect{W: 600, H: 300})
+	settle(l)
+	l.Draw(d)
+	rowH := int32(T().RowHeight)
+	if got := litPixels(t, d, sdl.Rect{X: 2, Y: 5, W: int32(T().TextPaddingX) - 4, H: rowH - 10}); got != 0 {
+		t.Fatalf("header row has a pill, lit %d", got)
+	}
+	if got := litPixels(t, d, sdl.Rect{X: 300, Y: rowH/2 - 2, W: 200, H: 4}); got == 0 {
+		t.Fatal("header rule not drawn")
+	}
+	if got := litPixels(t, d, sdl.Rect{X: 300, Y: 0, W: 200, H: rowH/2 - 3}); got != 0 {
+		t.Fatalf("header rule thicker than expected, lit %d", got)
+	}
+}
+
+func TestValueDrawnAtRightOfTextBox(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 600, 300)
+	rows := []MenuItem{{Text: "Row"}, {Text: "Other", Value: "Done"}}
+	l := NewList(NewListState(rows, 0, 0, false), internal.LoadTestFont(18))
+	l.Layout(sdl.FRect{W: 600, H: 300})
+	settle(l)
+	l.Draw(d)
+	rowH := int32(T().RowHeight)
+	right := int32(l.rect.X + l.maxPillW() - T().PillPaddingX)
+	if got := litPixels(t, d, sdl.Rect{X: right - 60, Y: rowH, W: 60, H: rowH}); got == 0 {
+		t.Fatal("value not drawn at the right")
+	}
+	if got := litPixels(t, d, sdl.Rect{X: 200, Y: rowH, W: right - 260, H: rowH}); got != 0 {
+		t.Fatalf("gap between text and value lit %d", got)
+	}
+}
