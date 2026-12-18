@@ -791,3 +791,61 @@ func TestHelpButtonWithoutOverlayDoesNotShowHelp(t *testing.T) {
 		t.Fatalf("selected %d after Down and Up", s.List.State.Selected)
 	}
 }
+
+func headerItems(n int, headers ...int) []MenuItem {
+	items := testItems(n)
+	for _, h := range headers {
+		items[h].Header = true
+	}
+	return items
+}
+
+func TestAOnOnlyHeadersDoesNothing(t *testing.T) {
+	opts := testOptions(3)
+	opts.Items = headerItems(3, 0, 1, 2)
+	s := newTestScreen(t, opts)
+	if o := pressButton(s, constants.VirtualButtonA); o.Done {
+		t.Fatal("A finished on headers")
+	}
+	res, _ := s.Result()
+	if len(res.Selected) != 0 {
+		t.Fatalf("selected %v", res.Selected)
+	}
+}
+
+func TestActionButtonOmitsHeader(t *testing.T) {
+	opts := testOptions(3)
+	opts.Items = headerItems(3, 0, 1, 2)
+	opts.ActionButton = constants.VirtualButtonX
+	s := newTestScreen(t, opts)
+	if o := pressButton(s, constants.VirtualButtonX); !o.Done {
+		t.Fatal("action did not finish")
+	}
+	res, _ := s.Result()
+	if res.Action != ListActionTriggered || len(res.Selected) != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestJumpToHeaderIgnored(t *testing.T) {
+	opts := testOptions(5)
+	opts.Items = headerItems(5, 2)
+	opts.OnL1 = func(sel int) int { return 2 }
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonL1)
+	if s.List.State.Selected != 0 {
+		t.Fatalf("selected %d", s.List.State.Selected)
+	}
+}
+
+func TestSelectedIndicesStayOnItems(t *testing.T) {
+	opts := testOptions(5)
+	opts.Items = headerItems(5, 0, 2)
+	s := newTestScreen(t, opts)
+	pressButton(s, constants.VirtualButtonDown)
+	pressButton(s, constants.VirtualButtonA)
+	res, _ := s.Result()
+	if !reflect.DeepEqual(res.Selected, []int{3}) {
+		t.Fatalf("selected %v", res.Selected)
+	}
+}

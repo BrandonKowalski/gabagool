@@ -158,8 +158,18 @@ func (s *ListScreen) footerItems() []FooterHelpItem {
 func (s *ListScreen) syncFocused() {
 	st := s.state()
 	for i := range s.Options.Items {
-		s.Options.Items[i].Focused = i == st.Selected
+		s.Options.Items[i].Focused = i == st.Selected && st.Selectable(i)
 	}
+}
+
+func (s *ListScreen) anySelectable() bool {
+	st := s.state()
+	for i := range st.Items {
+		if st.Selectable(i) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *ListScreen) Tick(dt time.Duration) Outcome {
@@ -240,7 +250,7 @@ func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
 
 func (s *ListScreen) jumpTo(i int) {
 	st := s.state()
-	if i < 0 || i >= len(s.Options.Items) {
+	if !st.Selectable(i) {
 		return
 	}
 	st.Selected = i
@@ -257,10 +267,13 @@ func (s *ListScreen) jumpTo(i int) {
 func (s *ListScreen) finishWith(action ListAction) {
 	st := s.state()
 	s.result.Action = action
-	if len(s.Options.Items) == 0 {
+	if !s.anySelectable() {
 		return
 	}
 	if !st.MultiSelect {
+		if !st.Selectable(st.Selected) {
+			return
+		}
 		s.result.Selected = []int{st.Selected}
 		s.result.VisiblePosition = st.Selected - st.VisibleStart
 		return
@@ -274,7 +287,7 @@ func (s *ListScreen) finishWith(action ListAction) {
 func (s *ListScreen) handleButton(button constants.VirtualButton) Outcome {
 	st := s.state()
 	o := s.Options
-	hasItems := len(o.Items) > 0
+	hasItems := s.anySelectable()
 	assigned := func(b constants.VirtualButton) bool {
 		return b != constants.VirtualButtonUnassigned && button == b
 	}
@@ -290,7 +303,7 @@ func (s *ListScreen) handleButton(button constants.VirtualButton) Outcome {
 
 	done := false
 
-	if button == constants.VirtualButtonA && hasItems {
+	if button == constants.VirtualButtonA && hasItems && (st.MultiSelect || st.Selectable(st.Selected)) {
 		if st.MultiSelect {
 			st.ToggleSelection(st.Selected)
 		} else {
