@@ -23,7 +23,6 @@ type FooterHelpItem struct {
 	HelpTextDynamic *uatomic.String
 	ButtonName      string
 	IsConfirmButton bool
-	// MultiSelectOnly shows the item only while a list is in multi-select mode.
 	MultiSelectOnly bool
 	Show            *atomic.Bool
 	Group           FooterGroup
