@@ -60,7 +60,7 @@ func NewDetailScreen(title string, options DetailScreenOptions, footerHelpItems 
 	s.footer = &detailSlot{c: s.Footer}
 	m := t.ScreenMargin
 	s.root = ui.Layers(
-		&detailBackground{show: options.ShowThemeBackground, color: options.BackgroundColor},
+		&screenBackground{show: options.ShowThemeBackground, color: options.BackgroundColor},
 		ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, ui.Column(t.TitleSpacing,
 			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
 			ui.Grow(s.body),
@@ -358,19 +358,19 @@ func (b *detailBody) Update(dt time.Duration) { b.screen.scroll.Update(dt) }
 
 func (b *detailBody) Draw(d *ui.Drawer) { b.screen.scroll.Draw(d) }
 
-type detailBackground struct {
+type screenBackground struct {
 	show  bool
 	color sdl.Color
 	rect  sdl.FRect
 }
 
-func (b *detailBackground) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
+func (b *screenBackground) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
 
-func (b *detailBackground) Layout(r sdl.FRect) { b.rect = roundRect(r) }
+func (b *screenBackground) Layout(r sdl.FRect) { b.rect = roundRect(r) }
 
-func (b *detailBackground) Update(dt time.Duration) {}
+func (b *screenBackground) Update(dt time.Duration) {}
 
-func (b *detailBackground) Draw(d *ui.Drawer) {
+func (b *screenBackground) Draw(d *ui.Drawer) {
 	if w := internal.GetWindow(); b.show && w != nil && w.Background != nil {
 		d.Copy(w.Background, nil, b.rect)
 		return

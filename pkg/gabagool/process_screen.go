@@ -37,7 +37,7 @@ type ProcessScreen[T any] struct {
 	err        error
 	image      *imageView
 	bar        *centeredBox
-	background *windowBackground
+	background *screenBackground
 	cancel     constants.VirtualButton
 	gate       pressGate
 	now        func() time.Time
@@ -58,9 +58,9 @@ func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn f
 			CenterSingle: len(options.FooterHelpItems) == 1,
 		}
 	}
-	if options.ShowThemeBackground {
-		s.background = &windowBackground{}
-	}
+	opaque := options.BackgroundColor
+	opaque.A = 255
+	s.background = &screenBackground{show: options.ShowThemeBackground, color: opaque}
 	barW := ui.T().BarMaxWidth
 	window := internal.GetWindow()
 	if window != nil {
@@ -131,11 +131,7 @@ func (s *ProcessScreen[T]) Root() ui.Component {
 		parts = append(parts, s.Footer)
 	}
 	m := t.ScreenMargin
-	var root ui.Component = ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, ui.Column(t.FooterGap, parts...))
-	if s.background != nil {
-		root = ui.Layers(s.background, root)
-	}
-	return root
+	return ui.Layers(s.background, ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, ui.Column(t.FooterGap, parts...)))
 }
 
 func (s *ProcessScreen[T]) Tick(dt time.Duration) Outcome {

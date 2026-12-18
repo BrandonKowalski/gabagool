@@ -310,3 +310,20 @@ func TestProcessStacksImageMessageAndBar(t *testing.T) {
 		t.Fatalf("group not centered: top %v bottom %v", top, bottom)
 	}
 }
+
+func TestProcessFillsBackgroundColor(t *testing.T) {
+	useRunWindow(t)
+	blue := sdl.Color{R: 10, G: 20, B: 120}
+	s := NewProcessScreen("Working", ProcessMessageOptions{BackgroundColor: blue}, func() (int, error) { return 0, nil })
+	defer s.Close()
+	root := s.Root()
+	root.Layout(sdl.FRect{W: 640, H: 480})
+	renderer := internal.GetWindow().Renderer
+	renderer.SetDrawColor(0, 0, 0, 255)
+	renderer.Clear()
+	renderer.SetDrawBlendMode(sdl.BLENDMODE_BLEND)
+	root.Draw(internal.NewDrawer(renderer))
+	if got := readPixel(t, renderer, 1, 1); got.R != blue.R || got.G != blue.G || got.B != blue.B || got.A != 255 {
+		t.Fatalf("corner pixel %v, want opaque %v", got, blue)
+	}
+}

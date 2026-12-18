@@ -21,6 +21,7 @@ type ProcessMessageOptions struct {
 	ImageWidth          int32  // Desired width for rendering (required for SVG, optional for raster images)
 	ImageHeight         int32  // Desired height for rendering (required for SVG, optional for raster images)
 	ShowThemeBackground bool
+	BackgroundColor     sdl.Color
 	ShowProgressBar     bool
 	Progress            *atomic.Float64
 	ProcessInput        bool
