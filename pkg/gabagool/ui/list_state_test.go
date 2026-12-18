@@ -606,3 +606,14 @@ func TestOnlyHeadersNeverMoves(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestRowTextHeaderHasNoCheckbox(t *testing.T) {
+	s := NewListState(withHeaders(3, 0), 1, 0, false)
+	s.MultiSelect = true
+	if got := s.RowText(0); got != "Item 01" {
+		t.Fatal(got)
+	}
+	if got := s.RowText(1); got != "☐ Item 02" {
+		t.Fatal(got)
+	}
+}

@@ -399,7 +399,7 @@ func (s *ListState) RowText(i int) string {
 	if s.Reorder && i == s.Selected {
 		text = "↕ " + text
 	}
-	if !s.MultiSelect || item.NotMultiSelectable {
+	if !s.MultiSelect || item.NotMultiSelectable || item.Header {
 		return text
 	}
 	if item.Selected {
