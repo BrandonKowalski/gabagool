@@ -89,3 +89,15 @@ func TestProcessSDLEventStillDrainsQueueOneAtATime(t *testing.T) {
 		t.Fatalf("second %+v", second)
 	}
 }
+
+func TestMy355IgnoresKeyboardEvents(t *testing.T) {
+	t.Setenv("PLATFORM", "my355")
+	ip := testProcessor()
+	key := &sdl.KeyboardEvent{Type: sdl.KEYDOWN, Keysym: sdl.Keysym{Sym: sdl.K_a}}
+	if ev := ip.ProcessSDLEvent(key); ev != nil {
+		t.Fatalf("keyboard event on my355 produced %+v", ev)
+	}
+	if !KeyboardInputDisabled() {
+		t.Fatal("KeyboardInputDisabled false on my355")
+	}
+}

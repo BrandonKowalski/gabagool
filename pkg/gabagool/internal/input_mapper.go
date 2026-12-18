@@ -219,6 +219,10 @@ func isH700Platform() bool {
 	return strings.Contains(strings.ToLower(strings.TrimSpace(os.Getenv("PLATFORM"))), "h700")
 }
 
+func isMy355Platform() bool {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(os.Getenv("PLATFORM"))), "my355")
+}
+
 func opensAsRawJoystick(name string) bool {
 	return isNextUIMode && isH700Platform() && name == "ANBERNIC-keys"
 }

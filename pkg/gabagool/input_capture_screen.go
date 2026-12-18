@@ -207,7 +207,7 @@ func (s *inputCaptureScreen) HandleInput(ev ui.Event) Outcome {
 }
 
 func (s *inputCaptureScreen) HandleRawInput(ev sdl.Event) Outcome {
-	if k, ok := ev.(*sdl.KeyboardEvent); ok && k.Repeat != 0 {
+	if k, ok := ev.(*sdl.KeyboardEvent); ok && (k.Repeat != 0 || internal.KeyboardInputDisabled()) {
 		return Outcome{}
 	}
 	switch s.state {

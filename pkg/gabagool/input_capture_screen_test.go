@@ -342,3 +342,13 @@ func TestCaptureRegisteredTextOption(t *testing.T) {
 		t.Fatalf("confirmation text %q", s.confirm.Text)
 	}
 }
+
+func TestCaptureIgnoresKeyboardWhenKeyboardDisabled(t *testing.T) {
+	t.Setenv("PLATFORM", "my355")
+	s, _ := newCaptureTestScreen(t)
+	before := s.state
+	s.HandleRawInput(keyEvent(sdl.K_a, true))
+	if s.state != before || !s.holdStart.IsZero() {
+		t.Fatalf("keyboard press on my355 changed state to %v", s.state)
+	}
+}
