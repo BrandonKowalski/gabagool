@@ -36,6 +36,7 @@ func NewDetailScreen(title string, options DetailScreenOptions, footerHelpItems 
 		Footer: &ui.Footer{
 			Items:        footerHelpItems,
 			CenterSingle: len(footerHelpItems) == 1,
+			Background:   options.BackgroundColor,
 		},
 		options: options,
 		now:     time.Now,

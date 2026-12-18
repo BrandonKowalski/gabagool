@@ -538,3 +538,22 @@ func TestDetailOpenDropdownScrollsIntoView(t *testing.T) {
 		t.Fatalf("highlight %d, want last", d.highlighted)
 	}
 }
+
+func TestDetailFooterMaskUsesBackgroundColor(t *testing.T) {
+	useRunWindow(t)
+	blue := sdl.Color{R: 10, G: 20, B: 120, A: 255}
+	opts := detailOptions(NewDescriptionSection("", detailLongText()))
+	opts.BackgroundColor = blue
+	h := newDetailHarness(t, opts)
+	h.frame()
+	renderer := internal.GetWindow().Renderer
+	renderer.SetDrawColor(0, 0, 0, 255)
+	renderer.Clear()
+	renderer.SetDrawBlendMode(sdl.BLENDMODE_BLEND)
+	h.s.Root().Draw(internal.NewDrawer(renderer))
+	for _, y := range []int32{240, int32(h.h) - 2} {
+		if got := readPixel(t, renderer, 1, y); got.R != blue.R || got.G != blue.G || got.B != blue.B {
+			t.Errorf("pixel at y=%d is %v, want %v", y, got, blue)
+		}
+	}
+}

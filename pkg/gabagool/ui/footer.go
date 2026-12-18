@@ -38,6 +38,7 @@ func (f *FooterHelpItem) GetHelpText() string {
 type Footer struct {
 	Items        []FooterHelpItem
 	Transparent  bool
+	Background   sdl.Color
 	CenterSingle bool
 
 	rect sdl.FRect
@@ -182,7 +183,9 @@ func (f *Footer) Draw(d *Drawer) {
 	}
 	r := f.rect
 	if !f.Transparent {
-		d.FillRect(sdl.FRect{X: 0, Y: r.Y - T().SpaceS, W: 2*r.X + r.W, H: r.H + T().FooterHeight}, sdl.Color{A: 255})
+		mask := f.Background
+		mask.A = 255
+		d.FillRect(sdl.FRect{X: 0, Y: r.Y - T().SpaceS, W: 2*r.X + r.W, H: r.H + T().FooterHeight}, mask)
 	}
 	font := internal.Fonts.SmallFont
 	theme := internal.GetTheme()
