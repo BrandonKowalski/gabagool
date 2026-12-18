@@ -142,14 +142,15 @@ func (s *ListScreen) side() ui.Component {
 
 func (s *ListScreen) footerItems() []FooterHelpItem {
 	st := s.state()
-	if !st.MultiSelect || len(st.Chosen) > 0 {
-		return s.Options.FooterHelpItems
-	}
 	filtered := make([]FooterHelpItem, 0, len(s.Options.FooterHelpItems))
 	for _, item := range s.Options.FooterHelpItems {
-		if !item.IsConfirmButton {
-			filtered = append(filtered, item)
+		if item.MultiSelectOnly && !st.MultiSelect {
+			continue
 		}
+		if item.IsConfirmButton && st.MultiSelect && len(st.Chosen) == 0 {
+			continue
+		}
+		filtered = append(filtered, item)
 	}
 	return filtered
 }

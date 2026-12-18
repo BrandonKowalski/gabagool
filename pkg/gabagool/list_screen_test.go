@@ -337,6 +337,31 @@ func TestFooterHidesConfirmWhenNothingChosen(t *testing.T) {
 	}
 }
 
+func TestFooterShowsMultiSelectOnlyItemsInMultiSelect(t *testing.T) {
+	opts := testOptions(3)
+	opts.MultiSelectButton = constants.VirtualButtonSelect
+	opts.FooterHelpItems = []FooterHelpItem{
+		{ButtonName: "B", HelpText: "Back"},
+		{ButtonName: "Start", HelpText: "Download", IsConfirmButton: true, MultiSelectOnly: true},
+	}
+	s := newTestScreen(t, opts)
+	if len(s.Footer.Items) != 1 {
+		t.Fatalf("outside multi-select: %+v", s.Footer.Items)
+	}
+	pressButton(s, constants.VirtualButtonSelect)
+	if len(s.Footer.Items) != 1 {
+		t.Fatalf("multi-select with nothing chosen: %+v", s.Footer.Items)
+	}
+	pressButton(s, constants.VirtualButtonA)
+	if len(s.Footer.Items) != 2 || s.Footer.Items[1].ButtonName != "Start" {
+		t.Fatalf("multi-select with a pick: %+v", s.Footer.Items)
+	}
+	pressButton(s, constants.VirtualButtonSelect)
+	if len(s.Footer.Items) != 1 {
+		t.Fatalf("after leaving multi-select: %+v", s.Footer.Items)
+	}
+}
+
 func TestLegacyScrollSpeedMapsToPixelsPerSecond(t *testing.T) {
 	useTestUI(t)
 	s := NewListScreen(DefaultListOptions("t", nil))

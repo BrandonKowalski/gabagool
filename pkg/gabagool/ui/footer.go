@@ -23,6 +23,7 @@ type FooterHelpItem struct {
 	HelpTextDynamic *uatomic.String
 	ButtonName      string
 	IsConfirmButton bool
+	MultiSelectOnly bool
 	Show            *atomic.Bool
 	Group           FooterGroup
 }
