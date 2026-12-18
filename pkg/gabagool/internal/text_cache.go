@@ -55,7 +55,9 @@ func RenderTextCached(renderer *sdl.Renderer, font *ttf.Font, text string, color
 		// rebuild rather than handing back something broken.
 	}
 
-	surface, err := font.RenderUTF8Blended(text, color)
+	opaque := color
+	opaque.A = 255
+	surface, err := font.RenderUTF8Blended(text, opaque)
 	if err != nil || surface == nil {
 		return nil, 0, 0
 	}
@@ -64,6 +66,10 @@ func RenderTextCached(renderer *sdl.Renderer, font *ttf.Font, text string, color
 	texture, err := renderer.CreateTextureFromSurface(surface)
 	if err != nil || texture == nil {
 		return nil, 0, 0
+	}
+	texture.SetBlendMode(sdl.BLENDMODE_BLEND)
+	if color.A < 255 {
+		texture.SetAlphaMod(color.A)
 	}
 	textCache.Set(key, texture)
 	return texture, surface.W, surface.H

@@ -50,3 +50,47 @@ func TestTextCacheKeySeparatorCannotBeForged(t *testing.T) {
 		t.Errorf("a string containing the separator forged another colour's key: %q", honest)
 	}
 }
+
+func TestRenderTextCachedAppliesAlphaAsTextureMod(t *testing.T) {
+	if err := ttf.Init(); err != nil {
+		t.Skipf("ttf: %v", err)
+	}
+	t.Cleanup(ttf.Quit)
+	font, err := ttf.OpenFont("embedded_fonts/HackGenConsoleNF-Bold.ttf", 16)
+	if err != nil {
+		t.Fatalf("font: %v", err)
+	}
+	t.Cleanup(font.Close)
+	r := newTestRenderer(t, 64, 64)
+	t.Cleanup(ResetTextCache)
+
+	cases := []struct {
+		color sdl.Color
+		alpha uint8
+	}{
+		{sdl.Color{R: 255, G: 255, B: 255, A: 128}, 128},
+		{sdl.Color{R: 255, G: 255, B: 255, A: 255}, 255},
+	}
+	for _, c := range cases {
+		for range 2 {
+			tex, _, _ := RenderTextCached(r, font, "Header", c.color)
+			if tex == nil {
+				t.Fatalf("alpha %d: no texture", c.color.A)
+			}
+			got, err := tex.GetAlphaMod()
+			if err != nil {
+				t.Fatalf("alpha mod: %v", err)
+			}
+			if got != c.alpha {
+				t.Errorf("alpha %d: texture alpha mod = %d", c.color.A, got)
+			}
+			mode, err := tex.GetBlendMode()
+			if err != nil {
+				t.Fatalf("blend mode: %v", err)
+			}
+			if mode != sdl.BLENDMODE_BLEND {
+				t.Errorf("alpha %d: blend mode = %d", c.color.A, mode)
+			}
+		}
+	}
+}
