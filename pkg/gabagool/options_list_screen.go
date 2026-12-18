@@ -128,7 +128,7 @@ func (s *OptionsListScreen) Root() ui.Component {
 		return ui.Layers(s.background, ui.Inset(inset, content))
 	}
 	content := ui.Column(t.TitleSpacing,
-		ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
+		ui.Row(t.SpaceM, ui.Grow(rowAligned(s.Title)), s.StatusBar),
 		ui.Grow(&optionRowsSlot{screen: s}),
 	)
 	return ui.Layers(

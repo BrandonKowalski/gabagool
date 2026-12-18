@@ -64,6 +64,11 @@ func (spacer) Update(dt time.Duration) {}
 
 func (spacer) Draw(d *ui.Drawer) {}
 
+func rowAligned(c ui.Component) ui.Component {
+	p := ui.T().TextPaddingX
+	return ui.Inset(ui.Insets{Left: p, Right: p}, c)
+}
+
 type imageView struct {
 	tex     *sdl.Texture
 	w, h    int32

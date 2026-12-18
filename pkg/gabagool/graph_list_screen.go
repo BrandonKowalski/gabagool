@@ -69,7 +69,7 @@ func (s *graphListScreen) Root() ui.Component {
 	m := t.ScreenMargin
 	content := ui.Column(t.FooterGap,
 		ui.Grow(ui.Column(t.TitleSpacing,
-			ui.Row(t.SpaceM, ui.Grow(s.title), s.statusBar),
+			ui.Row(t.SpaceM, ui.Grow(ui.Row(t.SpaceS, gutterWidth{s.gutter}, ui.Grow(rowAligned(s.title)))), s.statusBar),
 			ui.Grow(ui.Row(t.SpaceS, s.gutter, ui.Grow(s.list))),
 		)),
 		s.footer,
@@ -201,6 +201,16 @@ func (g *graphGutter) Measure(c ui.Constraints) ui.Size {
 }
 
 func (g *graphGutter) Layout(r sdl.FRect) { g.rect = r }
+
+type gutterWidth struct{ g *graphGutter }
+
+func (w gutterWidth) Measure(c ui.Constraints) ui.Size { return ui.Size{W: w.g.Measure(c).W} }
+
+func (gutterWidth) Layout(r sdl.FRect) {}
+
+func (gutterWidth) Update(dt time.Duration) {}
+
+func (gutterWidth) Draw(d *ui.Drawer) {}
 
 func (g *graphGutter) Update(dt time.Duration) {}
 

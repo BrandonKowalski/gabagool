@@ -107,7 +107,7 @@ func (s *ListScreen) Root() ui.Component {
 	}
 	content := ui.Column(t.FooterGap,
 		ui.Grow(ui.Column(spacing,
-			ui.Row(t.SpaceM, ui.Grow(s.Title), s.StatusBar),
+			ui.Row(t.SpaceM, ui.Grow(rowAligned(s.Title)), s.StatusBar),
 			ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
 		)),
 		s.footerSlot,
