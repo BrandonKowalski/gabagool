@@ -545,3 +545,35 @@ func TestKeyboardAndFieldCloseTwiceReleaseTextures(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyboardActiveKeyInkContrastsWithAccent(t *testing.T) {
+	prev := internal.GetTheme()
+	defer internal.SetTheme(prev)
+	internal.SetTheme(internal.Theme{
+		HighlightColor:       internal.HexToColor(0xFFFFFF),
+		AccentColor:          internal.HexToColor(0x1E2329),
+		ButtonLabelColor:     internal.HexToColor(0x1E2329),
+		TextColor:            internal.HexToColor(0xFFFFFF),
+		HighlightedTextColor: internal.HexToColor(0x000000),
+		HintColor:            internal.HexToColor(0xFFFFFF),
+	})
+	theme := internal.GetTheme()
+	k := NewKeyboard(KeyboardLayoutGeneral, nil)
+	k.ToggleShift()
+	for _, row := range k.rows {
+		for _, kk := range row {
+			if kk.kind != keyShift {
+				continue
+			}
+			fill, ink := k.colors(theme, kk, false)
+			if fill != theme.AccentColor {
+				t.Fatalf("active shift fill %v, want accent", fill)
+			}
+			if ink != theme.HintColor {
+				t.Errorf("active shift ink %v, want hint color %v", ink, theme.HintColor)
+			}
+			return
+		}
+	}
+	t.Fatal("no shift key")
+}

@@ -282,7 +282,7 @@ func (k *Keyboard) colors(theme internal.Theme, kk *key, selected bool) (sdl.Col
 	case selected:
 		return theme.HighlightColor, theme.HighlightedTextColor
 	case k.active(kk):
-		return theme.AccentColor, theme.ButtonLabelColor
+		return theme.AccentColor, theme.HintColor
 	}
 	fill := theme.TextColor
 	fill.A = keyFillAlpha
