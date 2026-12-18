@@ -30,17 +30,60 @@ func NewListState(items []MenuItem, selected, visibleStart int, multiSelect bool
 	}
 	chosen := make(map[int]bool)
 	for i := range items {
-		if items[i].Selected {
+		if items[i].Selected && !items[i].Header {
 			chosen[i] = true
 		}
 	}
-	return &ListState{
+	st := &ListState{
 		Items:        items,
 		Selected:     selected,
 		VisibleStart: visibleStart,
 		MultiSelect:  multiSelect,
 		Chosen:       chosen,
 	}
+	st.Selected = st.settle(st.Selected)
+	return st
+}
+
+func (s *ListState) Selectable(i int) bool {
+	return i >= 0 && i < len(s.Items) && !s.Items[i].Header
+}
+
+func (s *ListState) nearestSelectable(i, dir int, wrap bool) int {
+	n := len(s.Items)
+	if n == 0 {
+		return -1
+	}
+	if wrap {
+		for k := 0; k < n; k++ {
+			idx := ((i+k*dir)%n + n) % n
+			if s.Selectable(idx) {
+				return idx
+			}
+		}
+		return -1
+	}
+	for idx := i; idx >= 0 && idx < n; idx += dir {
+		if s.Selectable(idx) {
+			return idx
+		}
+	}
+	for idx := i - dir; idx >= 0 && idx < n; idx -= dir {
+		if s.Selectable(idx) {
+			return idx
+		}
+	}
+	return -1
+}
+
+func (s *ListState) settle(i int) int {
+	if s.Selectable(i) {
+		return i
+	}
+	if found := s.nearestSelectable(i, 1, false); found >= 0 {
+		return found
+	}
+	return i
 }
 
 func (s *ListState) chosen() map[int]bool {
@@ -81,6 +124,10 @@ func (s *ListState) MoveSelection(delta int) {
 	beforeSel, beforeStart := s.Selected, s.VisibleStart
 	newIndex := s.Selected + delta
 	jump := JumpStep
+	dir := 1
+	if delta < 0 {
+		dir = -1
+	}
 
 	if delta == 1 {
 		if newIndex >= len(s.Items) {
@@ -121,6 +168,23 @@ func (s *ListState) MoveSelection(delta int) {
 			}
 		}
 	}
+
+	found := s.nearestSelectable(newIndex, dir, delta == 1 || delta == -1)
+	if found < 0 {
+		s.VisibleStart = beforeStart
+		s.record(JumpNone)
+		return
+	}
+	if delta == 1 && found < beforeSel {
+		s.VisibleStart = 0
+		jump = JumpFar
+	} else if delta == -1 && found > beforeSel {
+		if len(s.Items) > s.PageSize {
+			s.VisibleStart = len(s.Items) - s.PageSize
+		}
+		jump = JumpFar
+	}
+	newIndex = found
 
 	s.Selected = newIndex
 	s.scrollTo(newIndex)
@@ -192,7 +256,8 @@ func (s *ListState) moveItemOneStep(direction int) bool {
 		targetIndex = currentIndex - 1
 	}
 
-	if s.Items[currentIndex].NotReorderable || s.Items[targetIndex].NotReorderable {
+	if s.Items[currentIndex].NotReorderable || s.Items[targetIndex].NotReorderable ||
+		s.Items[currentIndex].Header || s.Items[targetIndex].Header {
 		return false
 	}
 
@@ -237,7 +302,7 @@ func (s *ListState) ToggleMultiSelect() {
 }
 
 func (s *ListState) ToggleSelection(i int) {
-	if i < 0 || i >= len(s.Items) || s.Items[i].NotMultiSelectable {
+	if i < 0 || i >= len(s.Items) || s.Items[i].NotMultiSelectable || s.Items[i].Header {
 		return
 	}
 
@@ -251,7 +316,7 @@ func (s *ListState) ToggleSelection(i int) {
 
 func (s *ListState) SelectAll() {
 	for i := range s.Items {
-		if !s.Items[i].NotMultiSelectable {
+		if !s.Items[i].NotMultiSelectable && !s.Items[i].Header {
 			s.Items[i].Selected = true
 			s.chosen()[i] = true
 		}
@@ -268,9 +333,13 @@ func (s *ListState) DeselectAll() {
 func (s *ListState) updateSelectionState() {
 	if !s.MultiSelect {
 		for i := range s.Items {
-			s.Items[i].Selected = i == s.Selected
+			s.Items[i].Selected = i == s.Selected && !s.Items[i].Header
 		}
-		s.Chosen = map[int]bool{s.Selected: true}
+		if s.Selectable(s.Selected) {
+			s.Chosen = map[int]bool{s.Selected: true}
+		} else {
+			s.Chosen = make(map[int]bool)
+		}
 	}
 }
 
@@ -315,6 +384,7 @@ func (s *ListState) Clamp() {
 	if s.VisibleStart >= len(s.Items) {
 		s.VisibleStart = max(0, len(s.Items)-1)
 	}
+	s.Selected = s.settle(s.Selected)
 	if s.Selected != beforeSel || s.VisibleStart != beforeStart {
 		s.record(JumpFar)
 	}

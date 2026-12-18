@@ -9,4 +9,6 @@ type MenuItem struct {
 	Metadata           interface{}
 	ImageFilename      string
 	BackgroundFilename string
+	Header             bool
+	Value              string
 }

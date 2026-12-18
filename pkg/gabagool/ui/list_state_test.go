@@ -476,3 +476,133 @@ func TestStructLiteralListStateWritersDoNotPanic(t *testing.T) {
 		t.Fatalf("%+v", s.Items)
 	}
 }
+
+func withHeaders(n int, headers ...int) []MenuItem {
+	out := items(n)
+	for _, h := range headers {
+		out[h].Header = true
+	}
+	return out
+}
+
+func TestDownStepsOverHeader(t *testing.T) {
+	s := NewListState(withHeaders(8, 0, 3), 2, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(1)
+	if s.Selected != 4 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestUpStepsOverHeaders(t *testing.T) {
+	s := NewListState(withHeaders(8, 0, 3, 4), 5, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-1)
+	if s.Selected != 2 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestDownWrapsPastLeadingHeader(t *testing.T) {
+	s := NewListState(withHeaders(8, 0, 4), 7, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(1)
+	if s.Selected != 1 || s.LastJump() != JumpFar {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestUpWrapsPastTrailingHeader(t *testing.T) {
+	s := NewListState(withHeaders(10, 0, 9), 1, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-1)
+	if s.Selected != 8 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestPageRightLandsOnRowAfterHeader(t *testing.T) {
+	s := NewListState(withHeaders(30, 9), 4, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(9)
+	if s.Selected != 10 || s.VisibleStart != 9 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestPageLeftLandsOffHeader(t *testing.T) {
+	s := NewListState(withHeaders(30, 9), 12, 9, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-9)
+	if s.Selected != 8 || s.VisibleStart != 8 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestPageLeftFallsForwardAtTop(t *testing.T) {
+	s := NewListState(withHeaders(20, 0), 3, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(-9)
+	if s.Selected != 1 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestInitialSelectionOnHeaderMovesToNextRow(t *testing.T) {
+	rows := withHeaders(8, 0, 3)
+	if s := NewListState(rows, 3, 0, false); s.Selected != 4 {
+		t.Fatalf("%+v", s)
+	}
+	if s := NewListState(rows, 0, 0, false); s.Selected != 1 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestClampMovesOffHeader(t *testing.T) {
+	s := NewListState(withHeaders(6, 0, 5), 2, 0, false)
+	s.Selected = 0
+	s.Clamp()
+	if s.Selected != 1 {
+		t.Fatalf("%+v", s)
+	}
+	s.Selected = 5
+	s.Clamp()
+	if s.Selected != 4 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestSelectAllSkipsHeaders(t *testing.T) {
+	s := NewListState(withHeaders(5, 0, 3), 1, 0, true)
+	s.SelectAll()
+	if got := s.SelectedIndices(); !reflect.DeepEqual(got, []int{1, 2, 4}) {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestToggleSelectionIgnoresHeader(t *testing.T) {
+	s := NewListState(withHeaders(5, 0), 1, 0, true)
+	s.ToggleSelection(0)
+	if len(s.Chosen) != 0 || s.Items[0].Selected {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestHeaderIsNotReorderable(t *testing.T) {
+	s := NewListState(withHeaders(4, 2), 1, 0, false)
+	s.SetPageSize(9)
+	s.MoveItem(1)
+	if s.Selected != 1 || !s.Items[2].Header {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestOnlyHeadersNeverMoves(t *testing.T) {
+	s := NewListState(withHeaders(3, 0, 1, 2), 0, 0, false)
+	s.SetPageSize(9)
+	s.MoveSelection(1)
+	s.MoveSelection(9)
+	if s.Selected != 0 || s.Selectable(0) || len(s.Chosen) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
