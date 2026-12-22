@@ -106,7 +106,7 @@ func TestOptionListHeaderDrawsRuleWithoutPillOrValue(t *testing.T) {
 	if got := litPixels(t, d, sdl.Rect{X: 300, Y: rowH/2 - 2, W: 200, H: 4}); got == 0 {
 		t.Fatal("header rule not drawn")
 	}
-	if got := litPixels(t, d, sdl.Rect{X: 300, Y: 0, W: 200, H: rowH/2 - 3}); got != 0 {
+	if got := litPixels(t, d, sdl.Rect{X: 300, Y: 0, W: 280, H: rowH/2 - 3}); got != 0 {
 		t.Fatalf("header row drew a value, lit %d", got)
 	}
 }
