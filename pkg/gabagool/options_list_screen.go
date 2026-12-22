@@ -382,6 +382,11 @@ func (s *OptionsListScreen) handleA() Outcome {
 		s.result.Selected = s.selected
 		return Outcome{Done: true}
 	case OptionTypeStandard:
+		if s.settings.ActionButton == constants.VirtualButtonA {
+			s.result.Action = ListActionTriggered
+			s.result.Selected = s.selected
+			return Outcome{Done: true}
+		}
 		if s.settings.ListPickerButton == constants.VirtualButtonA {
 			s.showListPicker()
 		}
