@@ -74,32 +74,50 @@ func NewOptionsListScreen(title string, settings OptionListSettings, items []Ite
 		}
 	}
 
-	for i := range items {
-		if items[i].Item.Selected {
-			s.selected = i
-			break
-		}
-	}
-	if len(items) > 0 && !items[s.selected].IsVisible() {
-		for i := range items {
-			if items[i].IsVisible() {
-				s.selected = i
-				break
-			}
-		}
-	}
-	if settings.InitialSelectedIndex > 0 && settings.InitialSelectedIndex < len(items) {
-		s.selected = settings.InitialSelectedIndex
-	}
+	s.selected = s.initialSelection()
 	if settings.VisibleStartIndex >= 0 && settings.VisibleStartIndex < len(items) {
 		s.visibleStart = settings.VisibleStartIndex
 	}
 	s.syncSelected()
+	s.refreshFooter()
 
 	if window := internal.GetWindow(); window != nil {
 		s.Root().Layout(sdl.FRect{W: float32(window.GetWidth()), H: float32(window.GetHeight())})
 	}
 	return s
+}
+
+func (s *OptionsListScreen) selectable(i int) bool {
+	return i >= 0 && i < len(s.Items) && !s.Items[i].Item.Header && s.Items[i].IsVisible()
+}
+
+func (s *OptionsListScreen) initialSelection() int {
+	start := 0
+	for i := range s.Items {
+		if s.Items[i].Item.Selected {
+			if s.Items[i].IsVisible() {
+				start = i
+			}
+			break
+		}
+	}
+	if i := s.settings.InitialSelectedIndex; i > 0 && i < len(s.Items) {
+		start = i
+	}
+	for k := range s.Items {
+		if i := (start + k) % len(s.Items); s.selectable(i) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *OptionsListScreen) refreshFooter() {
+	if s.settings.FooterFor == nil {
+		return
+	}
+	s.Footer.Items = s.settings.FooterFor(s.Items, s.selected)
+	s.Footer.CenterSingle = len(s.Footer.Items) == 1
 }
 
 func openKeyboard(initial, exitText string, layout KeyboardLayout, shortcuts []URLShortcut) (*KeyboardResult, error) {
@@ -202,7 +220,7 @@ func hexColor(c sdl.Color) string {
 }
 
 func optionRow(item *ItemWithOptions) ui.OptionRow {
-	row := ui.OptionRow{Label: item.Item.Text}
+	row := ui.OptionRow{Label: item.Item.Text, Header: item.Item.Header}
 	if item.SelectedOption < 0 || item.SelectedOption >= len(item.Options) {
 		return row
 	}
@@ -257,6 +275,12 @@ func (s *OptionsListScreen) HandleInput(ev ui.Event) Outcome {
 	if !ev.Pressed {
 		return Outcome{}
 	}
+	o := s.handlePress(ev)
+	s.refreshFooter()
+	return o
+}
+
+func (s *OptionsListScreen) handlePress(ev ui.Event) Outcome {
 	if s.picker >= 0 {
 		if !ev.Repeat {
 			s.handlePicker(ev)
@@ -465,28 +489,26 @@ func (s *OptionsListScreen) cycleOption(delta int) {
 
 func (s *OptionsListScreen) moveSelection(delta int) {
 	n := len(s.Items)
-	if n == 0 {
-		return
+	i := s.selected
+	if i < 0 && delta < 0 {
+		i = n
 	}
-	if s.selected < 0 || s.selected >= n {
-		s.selected = 0
-	}
-	start := s.selected
-	for {
-		s.selected += delta
-		if s.selected >= n {
-			s.selected = 0
+	for range n {
+		i += delta
+		if i >= n {
+			i = 0
 			s.visibleStart = 0
-		} else if s.selected < 0 {
-			s.selected = n - 1
+		} else if i < 0 {
+			i = n - 1
 			s.visibleStart = 0
 		}
-		if s.Items[s.selected].IsVisible() || s.selected == start {
-			break
+		if s.selectable(i) {
+			s.selected = i
+			s.syncSelected()
+			s.scrollTo(i)
+			return
 		}
 	}
-	s.syncSelected()
-	s.scrollTo(s.selected)
 }
 
 func (s *OptionsListScreen) scrollTo(index int) {

@@ -86,3 +86,27 @@ func TestOptionListNoFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionListHeaderDrawsRuleWithoutPillOrValue(t *testing.T) {
+	useTestTheme(t)
+	d := newTestDrawer(t, 600, 300)
+	o := NewOptionList(internal.LoadTestFont(18))
+	o.Rows = []OptionRow{{Label: "Hdr", Value: "Value", Header: true}, {Label: "Row"}}
+	o.Focused = 0
+	o.Layout(sdl.FRect{W: 600, H: 300})
+	o.Update(frame)
+	o.Draw(d)
+	if p := o.pillRect(); p.W != 0 {
+		t.Fatalf("pill %v", p)
+	}
+	rowH := int32(T().RowHeight)
+	if got := litPixels(t, d, sdl.Rect{X: 2, Y: 5, W: int32(T().TextPaddingX) - 4, H: rowH - 10}); got != 0 {
+		t.Fatalf("header row has a pill, lit %d", got)
+	}
+	if got := litPixels(t, d, sdl.Rect{X: 300, Y: rowH/2 - 2, W: 200, H: 4}); got == 0 {
+		t.Fatal("header rule not drawn")
+	}
+	if got := litPixels(t, d, sdl.Rect{X: 300, Y: 0, W: 200, H: rowH/2 - 3}); got != 0 {
+		t.Fatalf("header row drew a value, lit %d", got)
+	}
+}

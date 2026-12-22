@@ -50,6 +50,7 @@ type OptionListSettings struct {
 	ConfirmButton         constants.VirtualButton // Default: VirtualButtonStart
 	StatusBar             StatusBarOptions
 	ListPickerButton      constants.VirtualButton // Button to show a list picker for standard options
+	FooterFor             func(items []ItemWithOptions, selected int) []FooterHelpItem
 }
 
 // ItemWithOptions represents a menu item with multiple choices.

@@ -581,3 +581,107 @@ func TestOptionsListPickerHidesFooter(t *testing.T) {
 		t.Fatalf("with footer y %d size %d, without y %d size %d", y1, s1, y2, s2)
 	}
 }
+
+func olGrouped() []ItemWithOptions {
+	header := func(text string) ItemWithOptions {
+		return ItemWithOptions{Item: MenuItem{Text: text, Header: true}}
+	}
+	row := func(text string) ItemWithOptions {
+		return ItemWithOptions{Item: MenuItem{Text: text}, Options: onOff()}
+	}
+	return []ItemWithOptions{header("A"), row("x"), header("B"), row("y")}
+}
+
+func TestOptionsListStartsOnFirstRowNotHeader(t *testing.T) {
+	useTestUI(t)
+	items := olGrouped()
+	s := NewOptionsListScreen("Settings", OptionListSettings{}, items)
+	if s.selected != 1 || !items[1].Item.Selected || items[0].Item.Selected {
+		t.Fatalf("selected %d", s.selected)
+	}
+}
+
+func TestOptionsListDownSkipsHeaders(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{}, olGrouped())
+	h.press(constants.VirtualButtonDown)
+	if h.s.selected != 3 {
+		t.Fatalf("selected %d", h.s.selected)
+	}
+	h.press(constants.VirtualButtonDown)
+	if h.s.selected != 1 {
+		t.Fatalf("wrap selected %d", h.s.selected)
+	}
+}
+
+func TestOptionsListUpSkipsHeaders(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{InitialSelectedIndex: 3}, olGrouped())
+	h.press(constants.VirtualButtonUp)
+	if h.s.selected != 1 {
+		t.Fatalf("selected %d", h.s.selected)
+	}
+	h.press(constants.VirtualButtonUp)
+	if h.s.selected != 3 {
+		t.Fatalf("wrap selected %d", h.s.selected)
+	}
+}
+
+func TestOptionsListInitialIndexOnHeaderMovesToNextRow(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{InitialSelectedIndex: 2}, olGrouped())
+	if h.s.selected != 3 {
+		t.Fatalf("selected %d", h.s.selected)
+	}
+}
+
+func TestOptionsListRowsMarkHeaders(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{}, olGrouped())
+	h.s.syncRows()
+	r := h.s.Rows.Rows
+	if !r[0].Header || !r[2].Header || r[1].Header || r[3].Header {
+		t.Fatalf("rows %+v", r)
+	}
+}
+
+func TestOptionsListHeadersOnly(t *testing.T) {
+	items := []ItemWithOptions{{Item: MenuItem{Text: "A", Header: true}}, {Item: MenuItem{Text: "B", Header: true}}}
+	h := newOLHarness(t, OptionListSettings{InitialSelectedIndex: 1}, items)
+	for _, b := range []constants.VirtualButton{constants.VirtualButtonDown, constants.VirtualButtonUp,
+		constants.VirtualButtonLeft, constants.VirtualButtonA, constants.VirtualButtonStart} {
+		if o := h.press(b); o.Done {
+			t.Fatalf("done on %v", b)
+		}
+	}
+	if h.s.selected != -1 || h.s.Rows.Focused != -1 || items[0].Item.Selected || items[1].Item.Selected {
+		t.Fatalf("selected %d focused %d", h.s.selected, h.s.Rows.Focused)
+	}
+}
+
+func cursorFooter(items []ItemWithOptions, selected int) []FooterHelpItem {
+	if selected == 1 {
+		return []FooterHelpItem{{ButtonName: "A"}}
+	}
+	return []FooterHelpItem{{ButtonName: "B"}}
+}
+
+func TestOptionsListFooterFollowsCursor(t *testing.T) {
+	h := newOLHarness(t, OptionListSettings{FooterFor: cursorFooter}, olGrouped())
+	if h.s.Footer.Items[0].ButtonName != "A" || !h.s.Footer.CenterSingle {
+		t.Fatalf("footer %+v", h.s.Footer.Items)
+	}
+	h.press(constants.VirtualButtonDown)
+	if h.s.Footer.Items[0].ButtonName != "B" {
+		t.Fatalf("footer %+v", h.s.Footer.Items)
+	}
+	h.repeat(constants.VirtualButtonDown)
+	if h.s.Footer.Items[0].ButtonName != "A" {
+		t.Fatalf("repeat footer %+v", h.s.Footer.Items)
+	}
+}
+
+func TestOptionsListWithoutFooterForKeepsStaticFooter(t *testing.T) {
+	static := []FooterHelpItem{{ButtonName: "B", HelpText: "Back"}, {ButtonName: "A", HelpText: "Select"}}
+	h := newOLHarness(t, OptionListSettings{FooterHelpItems: static}, olGrouped())
+	h.press(constants.VirtualButtonDown)
+	if len(h.s.Footer.Items) != 2 || h.s.Footer.Items[0].ButtonName != "B" || h.s.Footer.Items[1].ButtonName != "A" || h.s.Footer.CenterSingle {
+		t.Fatalf("footer %+v", h.s.Footer.Items)
+	}
+}

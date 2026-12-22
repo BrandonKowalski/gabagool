@@ -15,6 +15,7 @@ type OptionRow struct {
 	Label  string
 	Value  string
 	Swatch *sdl.Color
+	Header bool
 }
 
 type OptionList struct {
@@ -101,7 +102,7 @@ func (o *OptionList) focusValid() bool {
 }
 
 func (o *OptionList) pillRect() sdl.FRect {
-	if !o.focusValid() {
+	if !o.focusValid() || o.Rows[o.Focused].Header {
 		return sdl.FRect{}
 	}
 	return sdl.FRect{X: o.rect.X, Y: o.rect.Y + px(o.pillY) - px(o.offset), W: o.rect.W, H: T().RowHeight}
@@ -266,14 +267,18 @@ func (o *OptionList) Draw(d *Drawer) {
 func (o *OptionList) drawRow(d *Drawer, renderer *sdl.Renderer, i int, y float32, theme internal.Theme) {
 	t := T()
 	row := o.Rows[i]
+	left := o.rect.X + t.TextPaddingX
+	right := o.rect.X + o.rect.W - t.TextPaddingX
+	if row.Header {
+		drawHeader(d, renderer, o.Font, o.fitText(row.Label, right-left), listDimColor(theme), left, right, y)
+		return
+	}
 	b := o.boxes(row)
 	focused := i == o.Focused
 	color := theme.TextColor
 	if focused {
 		color = theme.HighlightedTextColor
 	}
-	left := o.rect.X + t.TextPaddingX
-	right := o.rect.X + o.rect.W - t.TextPaddingX
 
 	o.drawText(d, renderer, row.Label, color, left, y, b.labelBox, false, focused, &o.label)
 

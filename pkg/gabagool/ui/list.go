@@ -351,7 +351,7 @@ func (l *List) drawRows(d *Drawer) {
 		item := s.Items[i]
 		text := s.RowText(i)
 		if item.Header {
-			l.drawHeader(d, renderer, text, dim, textX, textRight, y)
+			drawHeader(d, renderer, l.Font, l.fitText(text, textRight-textX), dim, textX, textRight, y)
 			continue
 		}
 		focused := i == s.Selected
@@ -366,11 +366,11 @@ func (l *List) drawRows(d *Drawer) {
 	}
 }
 
-func (l *List) drawHeader(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, right, y float32) {
+func drawHeader(d *Drawer, renderer *sdl.Renderer, font *ttf.Font, text string, color sdl.Color, x, right, y float32) {
 	t := T()
 	var textEnd float32
-	if tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, right-x), color); tex != nil {
-		r := l.rowTextRect(x, y, w, h)
+	if tex, w, h := internal.RenderTextCached(renderer, font, text, color); tex != nil {
+		r := sdl.FRect{X: px(x), Y: y + px((t.RowHeight-float32(h))/2), W: float32(w), H: float32(h)}
 		d.Copy(tex, nil, r)
 		textEnd = r.X + r.W
 	} else {
