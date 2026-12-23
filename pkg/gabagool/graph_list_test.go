@@ -216,3 +216,15 @@ func TestGraphListSelectAndCancel(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestGraphListWindowCloseCancels(t *testing.T) {
+	useRunWindow(t)
+	pushQuit()
+	res, err := GraphList(DefaultGraphListOptions("History", testGraphRows(3), 1))
+	if !IsCancelled(err) {
+		t.Fatalf("result %+v err %v", res, err)
+	}
+	if res != nil {
+		t.Fatalf("result %+v", res)
+	}
+}

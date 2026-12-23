@@ -49,7 +49,11 @@ func DefaultGraphListOptions(title string, rows []GraphRow, lanes int) GraphList
 
 func GraphList(o GraphListOptions) (*GraphListResult, error) {
 	s := newGraphListScreen(o)
-	if err := Run(s); err != nil && !errors.Is(err, ErrQuit) {
+	err := Run(s)
+	if errors.Is(err, ErrQuit) {
+		return nil, ErrCancelled
+	}
+	if err != nil {
 		return nil, err
 	}
 	return s.Result()
