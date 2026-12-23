@@ -1,6 +1,6 @@
 # gabagool v3 test app
 
-An interactive app that opens every screen gabagool v3 ships, with the variants worth checking on a device. After each scenario a result screen shows what came back (status, selection, typed text), and the same line goes to the log.
+An interactive app that opens every screen gabagool v3 ships except the graph list, with the variants worth checking on a device. After each scenario a result screen shows what came back (status, selection, typed text), and the same line goes to the log.
 
 ## Sections
 
