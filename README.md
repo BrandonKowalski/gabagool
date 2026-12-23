@@ -34,7 +34,7 @@ A Go-based UI library for building graphical interfaces on retro gaming handheld
 
 ## Installation
 
-gabagool needs Go 1.24 or newer and the SDL2 libraries.
+gabagool needs Go 1.26 or newer and the SDL2 libraries.
 
 #### macOS (Homebrew)
 
