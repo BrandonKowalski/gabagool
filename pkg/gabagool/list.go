@@ -31,8 +31,6 @@ type ListOptions struct {
 	UseSmallTitle   bool                // Use smaller font for title
 	TitleAlign      constants.TextAlign // Title text alignment
 	TitleSpacing    int32               // Space between title and list items
-	FooterText      string              // Deprecated: use FooterHelpItems
-	FooterColor     sdl.Color           // Footer text color
 	FooterHelpItems []FooterHelpItem    // Button hints shown in footer
 	StatusBar       StatusBarOptions    // Status icons in top-right corner
 
@@ -67,7 +65,6 @@ func DefaultListOptions(title string, items []MenuItem) ListOptions {
 		SelectedIndex:            0,
 		MaxVisibleItems:          9,
 		TitleAlign:               constants.TextAlignLeft,
-		FooterColor:              sdl.Color{R: 180, G: 180, B: 180, A: 255},
 		ScrollSpeed:              4.0,
 		ScrollPauseTime:          1250,
 		InputDelay:               constants.DefaultInputDelay,

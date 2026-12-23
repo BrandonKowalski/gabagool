@@ -24,7 +24,6 @@ type ProcessMessageOptions struct {
 	BackgroundColor     sdl.Color
 	ShowProgressBar     bool
 	Progress            *atomic.Float64
-	ProcessInput        bool
 	CancelButton        constants.VirtualButton // If set, pressing this button exits with ErrCancelled
 	FooterHelpItems     []FooterHelpItem        // Button hints shown in footer
 }

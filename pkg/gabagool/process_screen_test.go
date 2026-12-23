@@ -215,7 +215,7 @@ func TestProcessCancelDebounce(t *testing.T) {
 }
 
 func TestProcessIgnoresInputWithoutCancelButton(t *testing.T) {
-	h := newProcessHarness(t, ProcessMessageOptions{ProcessInput: true})
+	h := newProcessHarness(t, ProcessMessageOptions{})
 	for _, b := range []constants.VirtualButton{constants.VirtualButtonA, constants.VirtualButtonB, constants.VirtualButtonStart} {
 		h.now = h.now.Add(time.Second)
 		if o := h.s.HandleInput(ui.Event{Button: b, Pressed: true}); o.Done || o.Err != nil {
