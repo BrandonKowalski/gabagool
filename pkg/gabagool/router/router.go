@@ -8,7 +8,7 @@ import "fmt"
 // Example:
 //
 //	const (
-//	    ScreenMain Screen = iota
+//	    ScreenMain router.Screen = iota
 //	    ScreenSettings
 //	    ScreenDetail
 //	)
@@ -24,8 +24,8 @@ type ScreenFunc func(input any) (result any, err error)
 // It returns the next screen to navigate to and its input.
 //
 // Return (screen, input) to navigate to a new screen.
-// Return stack.Pop() values to go back.
-// Return (-1, nil) to exit the router.
+// Return the Screen and Input of the entry from stack.Pop() to go back.
+// Return (ScreenExit, nil) to exit the router.
 type TransitionFunc func(from Screen, result any, stack *Stack) (next Screen, input any)
 
 // ScreenExit is a special Screen value that signals the router to exit.

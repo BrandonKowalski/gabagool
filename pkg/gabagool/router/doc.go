@@ -8,7 +8,7 @@
 //
 //	// Define screen identifiers as typed constants
 //	const (
-//	    ScreenList Screen = iota
+//	    ScreenList router.Screen = iota
 //	    ScreenDetail
 //	)
 //
@@ -21,7 +21,12 @@
 //	type ListResult struct {
 //	    Action   ListAction
 //	    Selected *Item
+//	    Input    ListInput   // the input this screen was opened with
 //	    Resume   *ListResume // position state for back navigation
+//	}
+//
+//	type DetailInput struct {
+//	    Item *Item
 //	}
 //
 //	// Create and configure router
@@ -40,35 +45,32 @@
 //	r.OnTransition(func(from router.Screen, result any, stack *router.Stack) (router.Screen, any) {
 //	    switch from {
 //	    case ScreenList:
-//	        r := result.(ListResult)
-//	        switch r.Action {
-//	        case ActionSelected:
+//	        res := result.(ListResult)
+//	        if res.Action == ActionSelected {
 //	            // Push current state for back navigation
-//	            stack.Push(from, input, r.Resume)
-//	            return ScreenDetail, DetailInput{Item: r.Selected}
-//	        case ActionBack:
-//	            if stack.IsEmpty() {
-//	                return router.ScreenExit, nil
-//	            }
-//	            entry := stack.Pop()
+//	            stack.Push(from, res.Input, res.Resume)
+//	            return ScreenDetail, DetailInput{Item: res.Selected}
+//	        }
+//	    case ScreenDetail:
+//	        if entry := stack.Pop(); entry != nil {
 //	            // Restore with resume state
 //	            in := entry.Input.(ListInput)
 //	            in.Resume = entry.Resume.(*ListResume)
 //	            return entry.Screen, in
 //	        }
-//	    case ScreenDetail:
-//	        // ...
 //	    }
 //	    return router.ScreenExit, nil
 //	})
 //
-//	r.Run(ScreenList, ListInput{Items: items})
+//	err := r.Run(ScreenList, ListInput{Items: items})
 //
 // # Resume State
 //
 // Screens can return resume state (like scroll position) that gets stored
-// on the stack when navigating forward. When navigating back, this state
-// is passed back to the screen via its input, allowing it to restore position.
+// on the stack when navigating forward. The transition function receives only
+// the screen's result, so the result must also carry the input to push. When
+// navigating back, the transition function copies the resume state into the
+// screen's input, allowing it to restore position.
 //
 // The Resume field should be nil for stateless screens (dialogs, confirmations).
 package router
